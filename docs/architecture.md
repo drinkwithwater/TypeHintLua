@@ -89,7 +89,7 @@ LPeg 解析规则位于 `thlua/code/ParseEnv.lua`。解析过程同时构造 AST
 
 `InstStack:CAST_HINT` 对 `@>` 的检查为 `src:includeAll(dst) or dst:includeAll(src)`，要求至少一侧完整包含另一侧，并非只需存在相交分支。因此 `tryResolveType` 原来的 `vType @> AsyncTypeCom` 可以通过（源联合包含这个子类）；改为 `vType @> BaseTypeCom` 会失败（源联合不包含整个父类，父类也不包含两个接口分支）。这不代表 `AsyncTypeCom` 到 `BaseTypeCom` 的协变失效，也不能据原转换成功认定源类型只剩 `AsyncTypeCom`；`AutoHolder` 同样仍在联合中。
 
-独立复现及对照见 [class_guard_interface_cast.thlua](../test/cases/types/class_guard_interface_cast.thlua)：子类和两个子类的联合均可协变为父类；名义类守卫后直接转换到父类失败；将守卫目标改为接口本身后可正常收窄。`tryResolveType` 现先正向判断 `AsyncTypeCom.is(vType) or AutoHolder.is(vType)`，在真分支用 `(vType @ clazz.BaseTypeCom):getResultType()`，其余分支返回 `vType @> clazz.UAtomUnion`，避免把包含 `AutoHolder` 的值逆变为 `AsyncTypeCom`。用例同时验证该正向收窄及两种子类的结果读取；[G10](../goal/10_union_can_wait.lua) 验证实际解析器对未就绪和已就绪 `AsyncTypeCom` / `AutoHolder` 的非等待查询。整工程自举检查仍有已有诊断，不能据此声称已全部通过。
+独立复现及对照见 [class_guard_interface_cast.thlua](../test/cases/regression/extensions/class_guard_interface_cast.thlua)：子类和两个子类的联合均可协变为父类；名义类守卫后直接转换到父类失败；将守卫目标改为接口本身后可正常收窄。`tryResolveType` 现先正向判断 `AsyncTypeCom.is(vType) or AutoHolder.is(vType)`，在真分支用 `(vType @ clazz.BaseTypeCom):getResultType()`，其余分支返回 `vType @> clazz.UAtomUnion`，避免把包含 `AutoHolder` 的值逆变为 `AsyncTypeCom`。用例同时验证该正向收窄及两种子类的结果读取；[G10](../test/internal/probes/10_union_can_wait.lua) 验证实际解析器对未就绪和已就绪 `AsyncTypeCom` / `AutoHolder` 的非等待查询。整工程自举检查仍有已有诊断，不能据此声称已全部通过。
 
 ## 5. Rust 启动、自举与兼容桥接
 
@@ -125,7 +125,7 @@ Rust 负责 Content-Length 帧、JSON-RPC 分发和 shutdown/exit 生命周期�
 | 打包后缺模块、桥接行为不一致 | `rust/build.rs`、`runtime.rs`、`host.rs` |
 | LSP 挂起、消息损坏、文档诊断不更新 | `rust/lsp.rs`，再看 `FileState`、`ApiProvider` |
 
-统一验证入口是 `python test.py`：运行 Cargo 单元测试、构建，再执行语言、测试器和独立程序测试；`--release` 验证发布版本。用例清单和精确诊断预期位于 `test/cases/manifest.json`，覆盖范围、旧测试迁移及已知失败见 [测试指南](../test/README.md)。`thlua/TestCase.thlua` 保留单文件兼容入口，支持按级别识别行尾标记，错误会抛出异常；正式套件还逐条核对诊断数量和消息。`goal/` 的 19 项内部类型契约探针也通过 `test/test_type_algebra.py` 加入正式入口。Python 测试仅使用标准库，不再依赖 pyskynet。
+统一入口 `python test.py` 运行 Cargo 单元测试、构建和 Python 套件。`--release` 验证发布版本。`--spec-strict` 以[前五章类型规范](type-spec/README.md)的目标判定已知差异。语言输入、阶段和诊断见[用例清单](../test/cases/manifest.json)，[测试指南](../test/README.md)说明运行报告和迁移映射。`thlua/TestCase.thlua` 保留单文件兼容入口，按级别识别行尾标记。正式套件还核对文件、行列、重复次数和完整消息。[内部类型测试](../test/internal/test_type_algebra.py)与 `goal/run.py` 共用 21 个探针。Python 侧只使用标准库。
 
 ## 8. 尚需按任务继续核实的部分
 

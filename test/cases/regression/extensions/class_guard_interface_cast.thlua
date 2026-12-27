@@ -1,0 +1,64 @@
+(@let.IReady = Interface {ready=Boolean})
+
+const DoneMeta, IOQueue, TimerQueue = {}, {}, {}
+const function:class(let.Done) complete():implements(IReady)
+	return setmetatable({.class ready=true @ Boolean}, DoneMeta)
+end
+const function:class(let.Job) pending()
+	return {.class result=false @ OrFalse(Integer)}
+end
+const function:class(let.IO) readLater():extends(Job)
+	return setmetatable({.class result=false @ OrFalse(Integer)}, IOQueue)
+end
+const function:class(let.Timer) sleep():extends(Job)
+	return setmetatable({.class result=false @ OrFalse(Integer)}, TimerQueue)
+end
+
+const function.open completed(item):isguard(Done)
+	return getmetatable(item) == DoneMeta
+end
+const function.open ready(item):isguard(IReady)
+	return type(item.ready) == "boolean"
+end
+const function.open reading(item):isguard(IO)
+	return getmetatable(item) == IOQueue
+end
+const function.open waiting(item):isguard(Timer)
+	return getmetatable(item) == TimerQueue
+end
+
+const function one(item:IO):Ret(Job)
+	return item @ Job
+end
+const function either(item:Union(IO, Timer)):Ret(Job)
+	return item @ Job
+end
+const function nominal(item:Union(IReady, IO, Timer)):Ret(OrFalse(Integer))
+	if completed(item) then return false end
+	const input = item @> IO
+	const base = input @ Job
+	return (item @> Job).result --E: other implementations of IReady remain
+end
+const function structural(item:Union(IReady, IO, Timer)):Ret(OrFalse(Integer))
+	if ready(item) then return false end
+	const base:Job = item
+	return base.result
+end
+const function resolve(item:Union(IReady, IO, Timer)):Ret(OrFalse(Integer))
+	if reading(item) or waiting(item) then
+		return (item @ Job).result
+	end
+	const rest:IReady = item
+	return false
+end
+
+const input = readLater()
+const timer = sleep()
+assert(resolve(input) == false and resolve(timer) == false)
+input.result = 1
+timer.result = 2
+assert(resolve(input) == 1 and resolve(timer) == 2)
+assert(resolve(complete()) == false)
+assert(one(input).result == 1 and either(timer).result == 2)
+assert(structural(input) == 1)
+print("ok")

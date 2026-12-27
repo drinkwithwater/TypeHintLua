@@ -1,5 +1,8 @@
-local function add(a,b)
-	return a+b
+local function add(price, fee)
+	return price + fee
 end
-assert(add(1,2)==3)
-print('ok')
+
+local subtotal = add(18, 2)
+assert(subtotal == 20)
+assert(add(add(3, 5), subtotal) == 28)
+print("ok")

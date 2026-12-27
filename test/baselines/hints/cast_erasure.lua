@@ -1,6 +1,8 @@
-local a = 3  
-local b = nil  
-local c = a  
-local d = 'value' ; 
-assert(a==3 and b==nil and c==3 and d=='value')
-print('ok')
+local wide = (12  )
+local missing = (nil  )
+local exact = (wide  )
+local forced = ("twelve"  )
+
+assert(wide == 12 and exact == wide)
+assert(missing == nil and forced == "twelve")
+print("ok")

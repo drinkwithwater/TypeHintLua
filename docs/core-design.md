@@ -139,4 +139,4 @@ C++ 的模板具有参数、实例化和特化等规则，见 [C++ 工作草案 
 
 先确定正在讨论哪种 Lua 输出、哪种空间，再沿 `ParseEnv → CodeEnv → HintGener → Stack → TypeManager / Space / Schedule` 追踪。修改擦除路径时验证生成 Lua 与运行行为；修改类型计算、泛型或分析语义时还需验证检查诊断。`compile` 或 `run` 成功无法验证已被擦除的类型计算。
 
-已有最小回归可帮助重新建立上下文：[template_pair](../test/cases/hints/template_pair.thlua)、[dollar_type](../test/cases/hints/dollar_type.thlua)、[template_reject](../test/cases/types/template_reject.thlua) 分别展示模板、跨空间取类型以及“编译成功但检查报错”。正式测试及预期维护方式见 [测试指南](../test/README.md)。
+已有最小回归可帮助重新建立上下文：[template_pair](../test/cases/hints/template_pair.thlua)、[dollar_type](../test/cases/hints/dollar_type.thlua)、[template_reject](../test/cases/regression/extensions/template_reject.thlua) 分别展示模板、跨空间取类型以及“编译成功但检查报错”。正式测试及预期维护方式见 [测试指南](../test/README.md)。

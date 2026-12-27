@@ -1,63 +1,52 @@
-# 类型系统问题与回归清单
+# 内部类型 API 回归探针
 
-本目录保留类型接口、Union、TypeSet 和递归关系的问题触发条件与保护用例。2026-11-17 已完成针对这些问题的核心重构；当前 19 个探针均为正确性保护，严格模式无已知缺陷复现。设计取舍、运算契约、源码审查范围及未覆盖边界见 [类型与类型集合运算](../docs/type-algebra.md)。
+[统一测试指南](../test/README.md)介绍语言用例、诊断和命令行回归。本页说明如何直接验证[类型运算契约](../docs/type-algebra.md)。G01–G19 保留原编号和脚本名，全部脚本已迁到 [test/internal/probes](../test/internal/probes/)。[登记表](../test/internal/cases.json)与 [unittest 实现](../test/internal/test_type_algebra.py)由两个入口共用。
 
-## 运行
+## 运行与定位失败
+
+在仓库根目录运行。修改 `thlua/` 后要重新构建，因为 `thlua` 可执行文件嵌入了实现源码。`--list` 只验证登记和列出匹配项，无需可执行文件。
 
 ```sh
+python goal/run.py --list
 cargo build --locked
 python goal/run.py --strict
-python goal/run.py --filter G09
-python goal/run.py --list
-python test.py
-python test.py --release
+python goal/run.py --filter G10
+python test.py --no-build --filter test_type_algebra
+python test.py --no-build --filter test_g10
 ```
 
-使用现有发布程序时先 `cargo build --release --locked`，再执行 `python goal/run.py --binary target/release/thlua.exe --strict`。Linux/macOS 使用 `python3` 和不带 `.exe` 的程序。修改 `thlua/` 后必须重建嵌入源码。
+兼容入口 [run.py](run.py) 接受 `--binary`，例如构建发布版本后可用 `python goal/run.py --binary target/release/thlua.exe --strict`。Linux 和 macOS 使用 `python3` 与 `target/release/thlua`。未指定时先读取 `THLUA_TEST_BINARY`，再回退到 debug 构建。`--filter` 在编号、脚本名和标题中匹配，不区分大小写，零命中会报错。所有探针默认严格检查，`--strict` 保留兼容性。
 
-这些脚本调用真实检查器内部 API，使用 **run** 而非 check。`support.lua` 初始化 CodeRuntime、TypeManager 和标准声明，在注册 HintTask 中执行，允许正常等待并拒绝未完成依赖。G14 是未来代理的模拟，其余类型均来自真实管理器。
+每条探针都在独立的临时目录中起一个 `thlua run` 进程。目录内只复制该探针和两份支持脚本，清空 Lua 模块搜索环境变量。[goal/support.lua](support.lua) 保持 `require "goal.support"` 可用，转到 [test/internal/support.lua](../test/internal/support.lua)。它用空的单文件检查初始化标准声明，再在真实的 `HintTask` 中执行断言，排空衍生任务，检查完成状态和诊断。超时 25 秒、进程异常、stderr 非空或 stdout 不完全等于单行 `PASS Gxx` 都会失败。
 
-[run.py](run.py) 按 [cases.json](cases.json) 逐进程运行，清空 Lua 搜索环境并设置 25 秒超时。所有探针已纳入正式入口的 `test/test_type_algebra.py`；正式测试将脚本和 support 复制到隔离目录，验证实际嵌入实现。任意异常、超时和观察输出缺失均失败。旧 runner 保留已知缺陷分类能力，当前清单没有该类条目；不得通过放宽匹配隐藏后续失败。
+## 编号与验证依据
 
-## 原始问题及当前契约
-
-| 编号 | 脚本 | 原始问题/保护 | 当前结果 |
-| --- | --- | --- | --- |
-| G01 | [01_stale_atom_result.lua](01_stale_atom_result.lua) | 从 Integer 开始添加 String 后仍返回旧结果 | Builder 不再缓存结果，保留两个类型 |
-| G02 | [02_stale_union_result.lua](02_stale_union_result.lua) | 向 Integer/String 添加 Nil 后仍不可空 | 正确生成可空联合 |
-| G03 | [03_frozen_members_escape.lua](03_frozen_members_escape.lua) | 删除公开字典成员破坏数量及哈希一致性 | `getDict` 返回快照，冻结成员不受影响 |
-| G04 | [04_set_identity_vs_union.lua](04_set_identity_vs_union.lua) | 不同成员集合可规范化为同一 Integer | 保留身份驻留与语义化简的区别 |
-| G05 | [05_hash_collision_guard.lua](05_hash_collision_guard.lua) | 相同哈希不代表同一集合 | 冲突桶完整比较成员，重复驻留正确 |
-| G06 | [06_intern_hit_allocation.lua](06_intern_hit_allocation.lua) | 5 次缓存命中仍冻结、复制 5 次 | 命中先比较 Builder，新增冻结次数为 0 |
-| G07 | [07_containment_witness.lua](07_containment_witness.lua) | includeAtom 返回类型见证而非 Boolean | 增加 containsAtom 与 findCoveringAtom，兼容旧见证接口 |
-| G08 | [08_intersection_protocol.lua](08_intersection_protocol.lua) | false 与 Never 在交集中意义不同 | 新结果明确 empty/exact/overlap；旧协议保留适配 |
-| G09 | [09_union_intersection_drops_overlap.lua](09_union_intersection_drops_overlap.lua) | 联合分支丢弃不可表示交集，错误得到 Never | 保留 overlap，safeIntersect 返回 false |
-| G10 | [10_union_can_wait.lua](10_union_can_wait.lua) | 未注册协程等待时发生 nil task 异常 | ready 操作禁止等待；Resolver 合法等待，非法调用明确报错 |
-| G11 | [11_recursive_relation_guard.lua](11_recursive_relation_guard.lua) | 递归等价、不兼容和重复查询保护 | 独立 QueryContext 保留这些行为 |
-| G12 | [12_union_laws_guard.lua](12_union_laws_guard.lua) | Union 基础规律、nil/false 投影 | 保护继续通过 |
-| G13 | [13_cross_manager_identity.lua](13_cross_manager_identity.lua) | 故意混用同 ID 的不同管理器类型会静默丢失成员 | 插入、驻留、运算和缓存键明确拒绝混用 |
-| G14 | [14_proxy_identity_guard.lua](14_proxy_identity_guard.lua) | 模拟代理虽 __eq 相等，table key 和类身份仍不同 | 保留真实 Lua 对象及类身份；未引入代理 |
-| G15 | [15_mutated_relation_cache.lua](15_mutated_relation_cache.lua) | 故意修改已发布字段后缓存与新比较不一致 | 字段返回快照、发布输入复制、重复发布拒绝；修改使用新描述 |
-
-G01/G02/G03 原始触发来自旧内部 API 允许的操作，不证明原本已有普通源码走到这些路径。G13/G15 原来刻意违反单管理器和发布后稳定的隐含前提；现在把前提落实为可执行契约。G06 检查分配次数，不是时间基准或加速倍数。
-
-## 扩展保护
-
-| 编号 | 脚本 | 覆盖 |
+| 探针 | 检查内容 | 如何发现偏差 |
 | --- | --- | --- |
-| G16 | [16_identity_set_algebra.lua](16_identity_set_algebra.lua) | 身份集合并、交、差、包含、空集、快照及只读迭代；区别于语义子类型 |
-| G17 | [17_intersection_algebra.lua](17_intersection_algebra.lua) | 基础交集对称、吸收和分配律；未知交集与具体 Nil 分支并存时不得丢失 |
-| G18 | [18_query_context_isolation.lua](18_query_context_isolation.lua) | 包含/相交假设隔离，路径退出与异常清理，递归不兼容保护 |
-| G19 | [19_function_union_relations.lua](19_function_union_relations.lua) | 函数联合空交集、参数逆变/返回协变、AnyFunction 吸收、单成员规范化及已发布联合不可修改 |
+| [G01](../test/internal/probes/01_stale_atom_result.lua) | 原子初始化后追加成员 | 保留旧快照，验证添加 String 后同时覆盖 Integer 和 String，重复添加不增数。 |
+| [G02](../test/internal/probes/02_stale_union_result.lua) | 联合初始化后添加 Nil | 对比可空结果、去 Nil 投影和原快照，交换添加与初始化顺序。 |
+| [G03](../test/internal/probes/03_frozen_members_escape.lua) | 快照与迭代器隔离 | 删除、覆盖、插入公开字典的条目，再核对成员、计数、哈希、迭代返回值与缓存。 |
+| [G04](../test/internal/probes/04_set_identity_vs_union.lua) | 集合身份与类型化简 | 分别使用整数、字符串和浮点字面量。添加被吸收的字面量改变成员集合，规范化类型仍相同。 |
+| [G05](../test/internal/probes/05_hash_collision_guard.lua) | 哈希碰撞 | 只对探针的构造器强制返回同一哈希。独立驻留表必须区分同数量不同成员、不同数量，并复用重排后的同集合。 |
+| [G06](../test/internal/probes/06_intern_hit_allocation.lua) | 命中时的冻结分配 | 对真实构造函数计数，首次未命中一次，随后正序和逆序共十次命中不新增分配。 |
+| [G07](../test/internal/probes/07_containment_witness.lua) | 覆盖见证 | 用见证取回 Lua 表里的分支事实，分别断言布尔接口、兼容别名和未命中。 |
+| [G08](../test/internal/probes/08_intersection_protocol.lua) | 三态交集 | 用不相交的基础类型、字面量和互补字段接口分别核对 empty、exact、overlap 以及兼容调用的返回和拒绝。 |
+| [G09](../test/internal/probes/09_union_intersection_drops_overlap.lua) | 联合中的 overlap | 对 Nil、False 和 Integer 分支分别交换两侧，验证共同的精确分支不会掩盖不可表示的部分。 |
+| [G10](../test/internal/probes/10_union_can_wait.lua) | 等待契约 | 记录解析先后，比较普通协程、HintTask、SealTask，覆盖两类待决组件、隐藏字段依赖、禁止等待状态清理与解析后重试。 |
+| [G11](../test/internal/probes/11_recursive_relation_guard.lua) | 递归关系 | 比较单节点自环和两节点环，改变最深一层字段，交替查询等价与不兼容结果并直接读取双向关系缓存。 |
+| [G12](../test/internal/probes/12_union_laws_guard.lua) | 联合性质 | 在六种输入上枚举三元组合，验证交换、结合、重排与重复成员，再单独核对 Nil 和 False 投影。 |
+| [G13](../test/internal/probes/13_cross_manager_identity.lua) | 管理器边界 | 构造两个运行环境的同编号原子，验证插入、解析、关系、集合运算的拒绝和失败后状态。 |
+| [G14](../test/internal/probes/14_proxy_identity_guard.lua) | 表键与名义类守卫 | 以真实驻留字面量作对照，模拟两个具有相等元方法的代理，检查表键身份和真实类守卫。 |
+| [G15](../test/internal/probes/15_mutated_relation_cache.lua) | 结构发布与缓存 | 分别改写传入 lateInit 的原字典和取出的快照，核对缓存与新上下文比较，拒绝重复发布，验证新描述取得新 ID。 |
+| [G16](../test/internal/probes/16_identity_set_algebra.lua) | 身份集合代数 | 四个原子各占一位，独立用位运算枚举 16 个子集的 256 个有序对，校验并、交、差、包含和拆分重组。 |
+| [G17](../test/internal/probes/17_intersection_algebra.lua) | 语义交集代数 | 在 11 种基础输入上核对对称、包含与吸收，在五种输入上枚举分配律，再检查接口分支交叠。 |
+| [G18](../test/internal/probes/18_query_context_isolation.lua) | 临时假设 | 验证包含有向、相交对称、两种关系独立。嵌套异常后在同一上下文重试，并对真实递归字段复查。 |
+| [G19](../test/internal/probes/19_function_union_relations.lua) | 函数和联合 | 分别改变参数与返回类型后再组合，验证函数联合的空交集、AnyFunction 吸收、拒绝发布后写入，以及单成员化简。 |
+| [G20](../test/internal/probes/20_interface_relations.lua) | 接口身份与关系方向 | Point 只需整数字段 x，Pixel 另需字符串字段 color。两对接口分别从相反方向首次比较，再检查已缓存的双向结果、新上下文比较和不同身份的同形接口。 |
+| [G21](../test/internal/probes/21_literal_kinds.lua) | 数值与字面量类型 | Lua 比较 1 与 1.0 相等，检查器保留两种字面量身份。分别验证 Integer 和 Number 的覆盖、真假投影、Never 的空集合与并交运算。 |
 
-源码级用例 `test/cases/types/interface_union_overlap.thlua` 验证互不包含但有交集的 Interface 可以组成联合、接受两种实参、生成可加载 Lua 并保持正常执行。
+## 扩展范围
 
-## 契约说明
+新探针在 `test/internal/probes/` 下使用两位编号的 Lua 文件名，在登记表增加 `id`、`script` 和 `title`，脚本通过 `H.probe("Gxx", function(manager, node, runtime) ... end)` 执行。登记检查先于任何筛选，拒绝缺失的 G01–G21、重复编号、脚本与编号不匹配、缺少文件及未登记脚本。
 
-`{Integer, Literal(1)}` 和 `{Integer}` 的集合身份不同，但最终类型可以相同。身份集合的 intersectSet/subtractSet 不等于类型交集/语义差集。包含判断返回 Boolean，覆盖分支查询返回类型见证，供 RefineTerm 保存条件事实。
-
-对于 A=`Interface{x=Integer}`、B=`Interface{y=String}`，当前算法仍不能返回一个准确的通用交集类型，使用 overlap 明示该限制。`safeIntersect(A,B)` 的兼容结果为 false；Integer 与 String 的结果为 Never；Integer 与 Literal(1) 的结果为 Literal(1)。`checkedIntersect` 只接受可表示结果，不在 overlap 时伪造类型。
-
-递归名字占位、成员集合就绪和最终规范化结果就绪仍分阶段处理。ready 操作不仅拒绝 AsyncTypeCom，还会拒绝隐藏的未完成结构依赖；Resolver 则在注册任务内正常等待。没有将递归引用全部提前展开，也没有迁入 Rust 或引入代理。
-
-类型描述及已发布联合通过公开 API 保持稳定，Open/Auto 的推导状态继续独立推进。未实现跨检查缓存复用、增量依赖失效或任意交叉类型；不要把本目录通过解读成所有语言类型行为都已得到证明。
+G05 验证冲突处理，G06 记录特定分配次数，两者都没有测量实际速度。G14 的代理是模拟对象。G16 穷举的是给定四个成员的身份集合，G17 的语义关系只覆盖列出的样本。探针直接使用内部 API，普通程序的诊断、擦除后的执行行为及编辑器响应需用对应入口另行验证。

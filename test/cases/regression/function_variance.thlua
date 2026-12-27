@@ -1,0 +1,15 @@
+(@do
+	let.Default = Fn():Ret(String)
+	let.WithOption = Fn(OrNil(String)):Ret(String)
+	let.Filter = Interface {apply=Mfn(String):Ret(String)}
+	let.AlwaysOk = Interface {apply=Mfn(String):Ret(Literal("ok"))}
+	let.OnlyOk = Interface {apply=Mfn(Literal("ok")):Ret(String)}
+end)
+
+const noOption:Default = nil @? WithOption
+const arbitraryOption:WithOption = nil @? Default --E: 反向调用可能带一个字符串
+
+const literalResult:AlwaysOk = nil @? Filter --E: 返回值太宽
+const generalResult:Filter = nil @? AlwaysOk
+const generalInput:Filter = nil @? OnlyOk --E: 参数范围太窄
+const literalInput:OnlyOk = nil @? Filter

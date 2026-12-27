@@ -1,0 +1,138 @@
+"""Discovery, filtering and reproducible, machine-readable reports."""
+import collections
+import json
+import os
+import shlex
+import sys
+import unittest
+
+from .catalog import ROOT, TEST, load
+from .language import LanguageCase, examples, must_fail
+
+
+def walk(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from walk(item)
+        else:
+            yield item
+
+
+def suite_items(strict):
+    cases, gaps = load()
+    yield from examples(cases, gaps, strict)
+    loader = unittest.TestLoader()
+    for folder in ("harness", "internal", "integration"):
+        for path in sorted((TEST / folder).glob("test_*.py")):
+            module = f"{folder}.{path.stem}"
+            suite = loader.loadTestsFromName(module)
+            if loader.errors:
+                raise ValueError("\n".join(loader.errors))
+            yield from walk(suite)
+
+
+def aliases(item):
+    name = item.id()
+    yield name
+    if hasattr(item, "case"):
+        case = item.case
+        yield case["name"]
+        if "rule" in case:
+            yield case["rule"]
+        if "origin" in case:
+            origin = case["origin"]
+            yield origin
+            yield "test_language.LanguageTests.test_" + origin.replace("/", "_") + "_" + item.phase
+    elif name.startswith("internal."):
+        yield name.removeprefix("internal.")
+        yield name.rsplit("_", 1)[-1].upper()
+    elif name.startswith("integration."):
+        yield "rust_cli.Standalone." + name.rsplit(".", 1)[-1]
+    elif name.startswith("harness."):
+        yield "test_harness.HarnessTests." + name.rsplit(".", 1)[-1]
+
+
+def select(items, pattern, strict):
+    selected, seen = [], set()
+    for item in items:
+        if item.id() in seen:
+            raise ValueError(f"duplicate test: {item.id()}")
+        seen.add(item.id())
+        if any(pattern in text for text in aliases(item)):
+            selected.append(item)
+    if not selected:
+        raise ValueError("no tests matched; refusing a vacuous success")
+    if strict and not any(getattr(t, "phase", "") == "check" and t.case.get("rule") for t in selected):
+        raise ValueError("strict selection has no specification checks")
+    return selected
+
+
+class Results(unittest.TextTestResult):
+    def startTestRun(self):
+        super().startTestRun()
+        self.rows = []
+
+    def stopTest(self, test):
+        row = dict(getattr(test, "observation", {"status": "PASS"}))
+        row["id"] = test.id()
+
+        def details(entries):
+            return [text for item, text in entries if item is test or getattr(item, "test_case", None) is test]
+
+        errors, failures, skipped = details(self.errors), details(self.failures), details(self.skipped)
+        # A completed comparison accounts for at most one assertion failure.
+        # A separate failure in a fixture or cleanup must not appear as a known gap.
+        intentional = (isinstance(test, LanguageCase) and row["status"] != "ERROR"
+                       and must_fail(row["status"], test.strict, test.phase))
+        if errors or len(failures) > int(intentional):
+            row["status"] = "ERROR"
+        elif skipped and not failures:
+            row.update(status="SKIPPED", reason="\n".join(skipped))
+        if failures or errors:
+            row["detail"] = "\n".join(failures + errors)
+        self.rows.append(row)
+        super().stopTest(test)
+
+
+def reproduce(row, strict, binary):
+    quoted = "'" + binary.replace("'", "''") + "'" if os.name == "nt" else shlex.quote(binary)
+    flags = "--spec-strict " if strict and row.get("phase") == "check" and row.get("rule") else ""
+    return f"python test.py --binary {quoted} {flags}--filter {row['id']}"
+
+
+def report(result, strict, pattern):
+    folder = ROOT / "target/test-results"
+    folder.mkdir(exist_ok=True, parents=True)
+    mode = "spec-strict" if strict else "regression"
+    totals = collections.Counter(r["status"] for r in result.rows)
+    summary = ", ".join(f"{key}={value}" for key, value in sorted(totals.items()))
+    data = {"mode": mode, "filter": pattern, "binary": os.environ["THLUA_TEST_BINARY"],
+            "successful": result.wasSuccessful(), "counts": totals, "results": result.rows}
+    (folder / (mode + ".json")).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    lines = [f"# {mode}", "", summary, ""]
+    for row in result.rows:
+        if row["status"] == "PASS":
+            continue
+        label = f"{row['status']}  {row['id']}"
+        print(label, file=sys.stderr)
+        lines.extend([f"## {label}", "", row.get("reason", ""), "",
+                      f"`{reproduce(row, strict, data['binary'])}`", "", "```json",
+                      json.dumps(row, ensure_ascii=False, indent=2), "```", ""])
+    (folder / (mode + ".md")).write_text("\n".join(lines), encoding="utf-8")
+    print(f"{summary}  target/test-results/{mode}.json", file=sys.stderr)
+
+
+def run(args, parser):
+    try:
+        selected = select(suite_items(args.spec_strict), args.filter, args.spec_strict)
+    except (ValueError, KeyError) as error:
+        parser.error(str(error))
+    if args.list:
+        for item in selected:
+            print(item.id())
+        print(f"{len(selected)} tests")
+        return 0
+    runner = unittest.TextTestRunner(verbosity=2, resultclass=Results)
+    result = runner.run(unittest.TestSuite(selected))
+    report(result, args.spec_strict, args.filter)
+    return int(not result.wasSuccessful())

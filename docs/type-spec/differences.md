@@ -1,0 +1,27 @@
+# 规范与当前实现的差异
+
+在同一检查器上用 76 个规范输入核验 19 条规则。以下 12 个输入未达到目标，按八组现象列出。一个问题可能同时引起误报和漏报。表中的“通过”指零诊断。点击用例可查看完整源码，`--filter` 可直接接文件名去掉扩展名后的部分。
+
+| 规则 | 复现输入 | 目标 | 当前结果 |
+| --- | --- | --- | --- |
+| [BASIC-01](01-basic.md) | [numeric_equality](../../test/cases/conformance/basic/numeric_equality.thlua)、[numeric_inequality](../../test/cases/conformance/basic/numeric_inequality.thlua) | `1 == 1.0` 可赋给 True，赋给 False 时报错 | 两个判断恰好反向，实际运行打印 true |
+| [ALG-02](03-algebra.md) | [sparse_categories](../../test/cases/conformance/algebra/sparse_categories.thlua) | 构造联合并赋入已有单值应通过 | 检查器以 JSON 诊断报告 `next` 收到 nil |
+| [ALG-02](03-algebra.md) | [categories_false](../../test/cases/conformance/algebra/categories_false.thlua) | 加入 False 后仍须拒绝 `2` 和 `"y"`，共两条错误 | 零诊断。去掉一个类别的[对照](../../test/cases/conformance/algebra/categories_control.thlua)能正确拒绝 |
+| [ALG-03](03-algebra.md) | [common_value](../../test/cases/conformance/algebra/common_value.thlua)、[common_value_reverse](../../test/cases/conformance/algebra/common_value_reverse.thlua) | 比较可指向同一表的接口应通过 | 正反方向都报告 `non-representable overlap`，擦除后均打印 true |
+| [OBJ-02](04-objects.md) | [readonly_write](../../test/cases/conformance/objects/readonly_write.thlua)、[alias_write](../../test/cases/conformance/objects/alias_write.thlua) | 两种写入均在字段赋值处报只读错误 | 均零诊断。别名写入可破坏原记录的整数约束 |
+| [OBJ-04](04-objects.md) | [index_first](../../test/cases/conformance/objects/index_first.thlua) | 必填键类型冲突，比较恒假，与构造先后无关 | 先建宽索引时报告不可表示交叠，[交换构造顺序](../../test/cases/conformance/objects/field_first.thlua)后通过 |
+| [FN-04](05-functions.md) | [forward_wrong_pack](../../test/cases/conformance/functions/forward_wrong_pack.thlua)、[return_nil](../../test/cases/conformance/functions/return_nil.thlua) | 拒绝字符串包传给整数包，拒绝显式 nil 作为整型返回包成员 | 均零诊断。两处约束分别发生在调用和返回 |
+| [FN-05](05-functions.md) | [overlap_tags](../../test/cases/conformance/functions/overlap_tags.thlua) | 返回分支首项存在交叠，声明应被拒绝 | 零诊断。首项完全相同时[已有错误](../../test/cases/conformance/functions/identical_tags.thlua) |
+
+## 复核与修复顺序
+
+```sh
+python test.py --spec-strict --filter alias_write
+python test.py --no-build --filter OBJ-02
+```
+
+首次命令应在 `check` 失败，报告同时保留目标错误和实际空列表。第二次应列出两项已知差异并通过。详见[目标清单](../../test/cases/manifest.json)、[已审阅观测](../../test/baselines/gaps.json)和[报告说明](../../test/README.md)。
+
+建议后续优先处理能让不合法的值流入程序的漏报，如接口别名写入、联合扩大和变参转发。然后检查数值表达式折叠、交集查询与返回分支判定。修改一处后要同时跑该规则和全部回归，尤其检查构造顺序、已有合法调用与诊断数量。若结果已符合目标，复核后删除对应观测。任何新的错误文本、位置、级别或数量均需要单独调查。
+
+这里的内部错误均由检查器捕获并返回结构化诊断。进程崩溃、超时、非预期退出状态或无效 JSON 不允许登记为类型差异。四项编译或运行问题与一项 LSP 版本混入现象另见[测试指南](../../test/README.md)。

@@ -1,81 +1,73 @@
 # 测试指南
 
-## 运行
-
-需要 Rust 工具链、平台 C 编译器和 Python 3.10+；Python 部分仅使用标准库。无需 pyskynet、Lua 安装或 pip 依赖。在仓库根目录运行：
+在仓库根目录运行，需要 Python 3.10+、Rust 稳定版和平台 C 编译器。Python 仅使用标准库。Lua 由宿主提供，无需安装 Lua、pyskynet 或 TypeScript。
 
 ```sh
-python test.py                         # cargo test、cargo build，再运行全部 Python 测试
-python test.py --release               # 对发布版本执行同样的完整验证
+python test.py
+python test.py --release
+python test.py --spec-strict
+python test.py --release --spec-strict
+python test.py --list
 python test.py --no-build --filter types_optional
-python test.py --binary target/release/thlua.exe
-python test.py --list                  # 列出用例，不构建
+python test.py --no-build --spec-strict --filter OBJ-02
+python test.py --binary target/release/thlua.exe --filter G20
+python goal/run.py --strict
+python test/rust_cli.py
 ```
 
-Linux/macOS 使用 `python3`，可执行文件没有 `.exe` 后缀。`--filter` 按完整测试名的子串筛选；没有匹配项会失败。`--binary` / `--no-build` 会跳过 Cargo 单元测试与构建，因此修改 `thlua/` 后应先重新构建，避免验证旧的嵌入源码。失败返回非零退出码。
+默认先执行 `cargo test --locked` 与 `cargo build --locked`，再运行 Python 测试。`--release` 同时作用于 Cargo 测试和构建。`--list` 不构建也不运行。`--binary` 和 `--no-build` 跳过 Cargo，修改嵌入源码后须重新构建。Linux/macOS 可用 `python3`，二进制名去掉 `.exe`。
 
-## 目录与覆盖范围
+`--filter` 区分大小写，按测试 ID、规则号、用例名、探针号或旧名的子串筛选。例如 `--filter ALG-` 运行第三章，`--filter types_optional` 仍运行 7 项。没有命中会报错。严格模式必须包含至少一项规范检查。`goal/run.py --strict` 保留[探针入口](../goal/README.md)原义，类型规范严格模式用 `test.py --spec-strict`。
 
-当前 manifest 有 150 个语言用例，展开为 291 项编译、运行和检查测试，另有 9 项测试器测试、10 项 CLI/LSP 测试、19 项类型 API 测试及 2 项 Rust 单元测试。语法覆盖是功能矩阵，不是行覆盖率，也不代表完整 Lua 5.4 兼容性。
+## 怎样读结果
 
-| 位置 / 分类 | 数量 | 覆盖内容 |
+[规范目标](../docs/type-spec/README.md)由同一套输入在两种模式下检验。回归模式允许已人工审阅的**完全相同**的差异。严格模式要求每项规范检查满足目标。[差异索引](../docs/type-spec/differences.md)按触发条件说明原因。
+
+| 结果 | 回归模式 | 规范严格模式 |
+| --- | --- | --- |
+| `PASS` | 通过 | 通过 |
+| `KNOWN_GAP` | 列出，允许通过 | 失败 |
+| `RESOLVED` | 目标已达到，失败以提示复核过期记录 | 类型目标已达到，提示清理。编译或运行问题意外修复仍需复核 |
+| `REGRESSION` | 新差异或与已知差异不符，失败 | 失败 |
+| `ERROR` | 超时、崩溃、无效输出或测试器异常，失败 | 失败 |
+| `KNOWN_FAILURE` | 四个历史编译或运行问题按阶段比对，精确命中才放行 | 同左 |
+| `KNOWN_LSP` | 精确复现下述版本混入序列才放行 | 同左 |
+
+报告写到 `target/test-results/regression.{json,md}` 和 `target/test-results/spec-strict.{json,md}`。每次执行覆盖同模式上次报告，包括筛选运行。JSON 含实际二进制、筛选条件、每项结果和分类汇总。Markdown 列出非通过项、原因与复现命令。检查器报错与无法启动、超时或返回损坏的 JSON 分开处理。比较失败不会自动刷新正式预期或已知差异。
+
+## 套件结构
+
+| 位置 | 数量 | 职责 |
 | --- | ---: | --- |
-| `cases/syntax/` | 35 | 数字、字符串与转义、注释、运算符、表、作用域、函数、可变参数、多返回值、分支、循环、goto/label、continue、换行和文件头 |
-| `cases/hints/` | 14 | const、参数/返回提示、HintSpace、$、四类 cast、非空断言、泛型、模板、open/nocheck、表模式和提示擦除 |
-| `cases/types/` | 43 | 基础类型、字面量/联合、可空收窄、Struct/Interface/交叉接口、递归、函数参数/返回、泛型、集合、class、guard、cast 和错误诊断 |
-| `cases/invalid/` | 31 | 缺失/多余 token、非法赋值、保留字、未闭合字符串/表/调用/提示/泛型，以及非法提示位置 |
-| `cases/projects/` 和 `caseRequire/` | 7 | require/import、嵌套模块、声明解析、依赖诊断、缺失模块、循环依赖和类模块 |
-| `caseClass/`、`caseFlow/`、`caseFunc/`、`caseReturn/`、`caseTable/`、`caseType/`、`codeUnreachable.thlua` | 20 | 保留并迁移已有单文件回归 |
+| [cases/conformance](cases/conformance/) | 76 | 五章规范的正反例、边界及多种构造顺序 |
+| [cases/regression](cases/regression/) | 49 | 34 个旧综合场景、12 个待后续章节细化的场景和 3 个从档案提取的场景 |
+| [cases/syntax](cases/syntax/)、[cases/invalid](cases/invalid/) | 35、31 | Lua 语法、控制流、编码边界、提示语法和非法输入 |
+| [cases/hints](cases/hints/) | 14 | 两种空间、提示擦除、模板、显式泛型与运行行为 |
+| [cases/projects](cases/projects/) | 7 | 多文件、声明解析、模块依赖、缺失与循环 |
+| [internal](internal/) | 21 | 真实类型管理器、集合与关系、调度和缓存契约 |
+| [integration](integration/) | 11 | CLI、宿主、历史入口、真实 stdio LSP 与可重复的编辑次序 |
+| [harness](harness/) | 19 | 测试器自测、规则追溯、旧阶段及文件边界 |
+| [rust/lsp.rs](../rust/lsp.rs) | 4 | Rust 协议帧解析，单独由 Cargo 运行 |
+| [archive](archive/) | 11 份材料 | 未登记的原始实验和历史记录，不自动执行 |
 
-`cases/manifest.json` 保存预期；`baselines/` 保存人工审阅的 Lua 输出。`test_language.py` 负责语言测试，`support.py` 负责隔离与严格诊断匹配，`test_harness.py` 验证测试器本身，`rust_cli.py` 验证独立二进制及真实 stdio LSP。Rust 帧解析单元测试在 `rust/lsp.rs`。`test_type_algebra.py` 将 `goal/cases.json` 中的正确性保护逐项复制到隔离目录，在独立进程中验证嵌入类型实现；背景与接口契约见 [类型运算设计](../docs/type-algebra.md)。
+[清单](cases/manifest.json)的 212 个语言输入展开为 212 个编译、151 个检查和 74 个运行步骤，共 437 项。加上内部、集成和框架自测，统一入口共运行 488 项 Python 测试。[迁移对照](MIGRATION.md)列出旧套件的去向。第三方测试和本地草稿不参与。
 
-## 断言与新增用例
+## 添加或审阅一条测试
 
-1. 在相应分类添加一个最小 `.thlua` 文件，在 manifest 注册唯一的 `分类/snake_case` 名称；工程用例使用 `project`，单文件使用 `source`，路径相对 `test/`。新文件遗漏注册会导致测试失败。
-2. 编译阶段检查退出码和输出，再用 Lua `loadfile` 验证输出确实可加载。非法语法指定 `syntaxError` 消息片段，必须编译失败且不创建输出。
-3. 需要行为验证时填写精确 `stdout`；测试会分别执行原始 thlua 和生成的 Lua。生成代码通过 Lua 加载，避免把 `goto continue` 等生成内容重新当作 thlua 解析。
-4. 类型用例填写 `diagnostics`；`[]` 表示不能出现任何诊断。每条指定 `file`、1 基 `line`、`severity` 和 `message` 或 `contains`，可加 `column`。数量必须完全一致，重复诊断逐条计算；非预期诊断、漏报、级别或位置变化均失败。部分旧检查路径会重复报告同一错误，当前基准记录了该行为，修正去重逻辑时应单独审阅变化。
-5. 需要稳定代码生成基准时添加 `lua` 路径。诊断失败的实际结果写入 `target/test-results/<name>.actual.json`，不会自动覆盖预期；确认语义后手动修改基准。
+1. 选择分类并写最小输入。在 `cases/manifest.json` 登记唯一的 `name`、`description`、相对 `test/` 的 `source`。多文件改用 `project` 和 `entry`，可另给 `run` 路径。每个阶段在独立临时目录运行，保持工程内部结构。新增泛型调用须显式写出 `@<...>`。
+2. 每个输入都编译。合法输出必须能被 Lua `loadfile` 加载。仅编译时写 `"compile": true`。需要核对擦除文本时，给出 `lua` 指向 [baselines](baselines/) 中的审阅文件。非法语法用 `syntaxError` 保存完整错误输出，必须退出 1 且未生成文件。
+3. 用 `stdout` 表示精确运行预期，空串表示无输出。分别执行原程序和经过 `loadfile` 加载的生成 Lua。编译通过无法证明类型检查通过。
+4. 用 `diagnostics` 表示类型检查目标，`[]` 表示零诊断。每项含 `file`、`line`、`column`、`severity` 和 `message`。按 CLI 返回的位置记录，不换算成 LSP 坐标。路径分隔符、临时目录、消息首尾空白和顺序会规范化。保留重复次数，禁止子串匹配。错误级别为 1 时检查器须退出 1，其余退出 0。旧标记 `--E/--W/--I/--H` 对应 1 至 4，`legacyMarkers` 用例还会核对行与级别。
+5. 规范输入放在相应章节下，`name` 与源文件路径去掉 `cases/` 和扩展名后相同。`rule` 对应章节三级标题的编号。每条规则应有通过和拒绝的例子。`origin` 只给由旧用例迁来的场景，映射和阶段由 [test_coverage.py](harness/test_coverage.py) 核验。
+6. 新差异先按失败处理。复现后，在 [gaps.json](baselines/gaps.json) 按完整用例名登记 `reason` 与精确 `observed` 数组，保留原来的目标诊断。检查两个模式的结果并更新差异索引。若后续已修复，审查后移除过期记录。一次改动若涉及多个用例，逐项确认。
 
-例如：
+## 独立于类型规则的已知问题
 
-```json
-{
-  "name": "types/wrong_primitive",
-  "source": "cases/types/wrong_primitive.thlua",
-  "compile": true,
-  "diagnostics": [
-    {"file": "main.thlua", "line": 1, "severity": 1, "contains": "type not match"}
-  ]
-}
-```
-
-每项测试在独立中文临时目录运行，清空 `LUA_PATH` / `LUA_CPATH`。单文件统一复制为 `main.thlua`；工程整体复制，保留相对路径。超时视为失败。CLI 测试额外只复制可执行文件，确保没有依赖工作区源码。
-
-## 旧测试审计与修正
-
-旧 `test.py` 依赖 pyskynet，只收集六类单文件，遗漏 `caseRequire/`；旧 `TestCase` 的异步接口仍是 TODO，失败也只打印文字。现已改为统一入口，并修复兼容 `TestCase.go` 的调度和退出行为。
-
-- 类模块的过时 `:impl(...)` 改为 `function:class(...)`；移除非可变参数函数里的 `...`。工程入口改为可断言的 require 场景，并为 `pkg.lua` 补充声明。
-- `caseTypeAfterCast` 原来在 HintSpace 直接读取运行变量，实际上访问了不存在的提示名字；改为真正验证 cast 后的联合类型。
-- `caseMixOpen` 的未使用 open 参数不会产生参数约束，原 `--E` 是错误预期；移除该标记。补齐 open/auto 调用的外层诊断标记，并按真实节点修正递归元表诊断位置。
-- `caseFillMember` 的 HintSpace print 属于 info，改用 `--I`。兼容标记支持 `--E/--W/--I/--H` 和 `--E: 说明`；manifest 是精确数量、位置和消息的正式基准，测试器检查两者位置及级别一致。
-- `codeUnreachable` 纳入现有行为回归，记录三个 HintSpace 输出；这不能证明分支穷尽性检查正确。
-- LSP 测试等待 rerun 完成，避免把 didChange 的临时空语法诊断当成检查完成，并验证实际变量使用处的 hover。
-
-`test/testDraft/`、根目录及 `test/` 下其他临时探索脚本（例如 `temp*`、`runtype`、`testskynet`、`count/`）保留为实验材料，部分使用旧语法或外部环境，未自动纳入正式套件。第三方目录中的测试属于上游，不由本入口运行。
-
-## 已知失败
-
-以下四项保留正确预期，用 `knownFailure.phase/reason` 明确标记为 `unittest.expectedFailure`，没有改成接受错误结果：
-
-| 用例 | 当前问题 |
+| 输入 | 当前观察与复核方式 |
 | --- | --- |
-| `syntax/hexadecimal_float`（compile） | Number 规则只支持十六进制整数，不支持合法 Lua 十六进制浮点数 |
-| `syntax/shebang`（run） | 编译和 Lua loadfile 通过，但 Rust run 的字符串加载未处理 shebang |
-| `syntax/utf8_bom`（run） | 编译和 Lua loadfile 通过，但 Rust run 的字符串加载未处理 BOM |
-| `invalid/continue_outside_loop`（compile） | 循环外 continue 未被拒绝，生成缺少目标标签的 goto |
+| `syntax/hexadecimal_float` | 十六进制浮点数在编译阶段得到语法错误。要求精确匹配编译器输出 |
+| `syntax/shebang`、`syntax/utf8_bom` | 原文件经 `run` 字符串加载时分别在首字节失败。仍要求生成 Lua 能被加载并输出预期内容 |
+| `invalid/continue_outside_loop` | 循环外的 continue 被错误编译成 `goto continue`。精确核对含换行的产物，目标是拒绝且不创建输出。首次正确拒绝后复核具体诊断，替换暂用的 `syntax` 类别 |
+| [LSP 版本混入](integration/fixtures/version_race.lua) | 在第二版分析期间送入第三版语法错误。第二版类型诊断随后被标为第三版再次发布。用真实处理器和异步队列核对完整事件，第四版须清空。独立的 stdio 测试还检查初始化、连续编辑、最终发布、悬停、定位、补全、关闭及异常消息恢复 |
 
-其他阶段照常验证；新增非预期失败仍使套件失败。已知失败意外通过也会使套件失败，修复实现后应删除对应标记。这里不引入 Lua 5.4 的所有新特性，例如 `<close>`，也没有为增量类型检查提供覆盖或性能保证。
-
-组织方式参考 [TypeScript 的 compiler tests 与基准分离做法](https://github.com/microsoft/TypeScript/blob/main/CONTRIBUTING.md#compiler-tests)：将输入、正式预期和本次实际输出分开保存，独立验证编译产物、诊断和编辑器行为。没有引入 TypeScript 的构建依赖。
+编译和运行问题在 `knownFailure` 中分别保存 `phase`、`reason` 和 `observed`，只作用于指定阶段。其余阶段照常验证。这里未引入增量检查机制，也未设定性能或行覆盖率门槛。

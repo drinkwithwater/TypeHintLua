@@ -2,7 +2,7 @@
 
 ## 决策与范围
 
-2026-11-17，根据 `goal/` 的复现、类型实现和调用方审查，采用**保留类型表示、重构运算边界**的方案。无需把算法迁入 Rust，也无需引入同一类型的多个代理对象。保留基础类型、字面量联合、Complex/Falsable/Object/FuncUnion、函数参数逆变与返回协变、Struct 字段不变、Interface 字段协变，以及 HintTask/SealTask 的自举流程。
+2026-11-17，根据[内部探针](../goal/README.md)的复现、类型实现和调用方审查，采用**保留类型表示、重构运算边界**的方案。无需把算法迁入 Rust，也无需引入同一类型的多个代理对象。保留基础类型、字面量联合、Complex/Falsable/Object/FuncUnion、函数参数逆变与返回协变、Struct 字段不变、Interface 字段协变，以及 HintTask/SealTask 的自举流程。
 
 仅在原方法内打补丁可以修复 G01/G09，但无法同时约束缓存、集合所有权、递归假设和调度。全量替换则会同时改变类身份、以对象为键的数据流事实、递归引用和未完成推导状态，风险超出这些问题所需。本次将职责拆开，旧接口通过适配层继续工作。
 
@@ -111,7 +111,7 @@ TypeId 只在一个 TypeManager 内有效。集合插入/合并/驻留、公开�
 
 ## 验证与后续扩展
 
-`python goal/run.py --strict` 执行原始 G01–G15 和扩展 G16–G19；全部也是 `python test.py` 的正式测试，在隔离目录及独立进程运行。源码级 `types/interface_union_overlap` 额外验证解析、生成 Lua、执行与零诊断。
+[G01–G21](../test/internal/cases.json) 的脚本位于 [test/internal/probes](../test/internal/probes/)。`python goal/run.py --strict` 与 `python test.py` 共用[同一套 unittest](../test/internal/test_type_algebra.py)，每条探针在单独的临时目录和进程中运行。各编号对应的契约和验证依据见[探针索引](../goal/README.md)。源码级 [conformance/objects/interface_union_overlap](../test/cases/conformance/objects/interface_union_overlap.thlua) 额外验证解析、生成 Lua、执行与零诊断。
 
 测试覆盖缓存失效、快照、碰撞、命中分配、匹配见证、三态交集、合法等待及拒绝隐式等待、递归关系、基础联合规律、管理器边界、代理身份保护、结构发布，以及集合代数、基础交集对称/吸收/分配、上下文清理、函数变型和联合空交集。它们不是全类型空间的证明，也没有量化性能加速。
 

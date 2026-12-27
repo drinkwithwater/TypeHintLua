@@ -1,0 +1,22 @@
+# 从 TypeScript 案例到 TypeHintLua 测试
+
+参照基线是 TypeScript 4.9.5，提交 `ccf3d3c5f9b4bc2883d700870ed2dac454050f1f`。本表记录选题与适配理由。下面的路径相对于上游 [tests/cases/conformance/types](https://github.com/microsoft/TypeScript/tree/v4.9.5/tests/cases/conformance/types)。本地 `TypeScript/` 和 `tinyts/` 仅供对照阅读，运行测试不需要 Node.js 或上述目录。
+
+| 章 | 上游案例 | 可借鉴的问题 | 本项目的选择 |
+| --- | --- | --- | --- |
+| 01 | `literal/literalTypes1.ts` | 同时检查真假分支中的字面量 | 适配。Lua 的 0 和空字符串为真，不能沿用 JS 的假值表 |
+| 01、03 | `never/neverUnionIntersection.ts` | 空类型作为并、交的单位元或吸收元 | 直接参考空集规律。单独验证本项目的 Any |
+| 02 | `typeRelationships/typeAndMemberIdentity/objectTypesIdentity.ts` 和 `subtypesAndSuperTypes/subtypingWithObjectMembers.ts`（同属 typeRelationships） | 形状相同与可赋值分别测试 | 适配。区分成员身份、双向包含和名义类 |
+| 02 | `typeRelationships/comparable/equalityWithIntersectionTypes01.ts` | 同一对象可经两种接口比较，交换左右操作数 | 适配。比较允许交叠，不要求能构造交叉类型 |
+| 03 | `union/unionTypeEquivalence.ts`、`stringLiteral/stringLiteralTypesInUnionTypes01.ts` | 顺序、结合、吸收与成员资格 | 直接参考代数问题，补充创建顺序、缓存和类别位图 |
+| 04 | `union/unionTypeReadonly.ts` | 写入时逐一检查候选的权限 | 适配。Interface 整体作为浅只读视图，验证别名写入 |
+| 04 | `intersection/intersectionWithIndexSignatures.ts` | 具体字段与宽键域的约束能否同时满足 | 适配。必须区分允许缺键和必须出现的字段 |
+| 05 | `typeRelationships/assignmentCompatibility/assignmentCompatWithCallSignaturesWithRestParameters.ts` | 单独改变必填参数、可选参数和尾部 | 适配。Lua 缺参得到 nil，返回值会按位置调整 |
+| 05 | `typeRelationships/assignmentCompatibility/assignmentCompatWithCallSignatures.ts` | 返回值约束是否可忽略 | 适配。不能套用 JS 的 void 约定，按声明的 Ret 分支检查 |
+| 跨章 | 本语言特有 | 两种空间、提示擦除、多返回值关联、显式泛型实参 | 同时检查诊断、生成 Lua 与必要的运行行为 |
+
+## 阅读与复核
+
+- [checker.ts](https://github.com/microsoft/TypeScript/blob/v4.9.5/src/compiler/checker.ts) 的 `getUnionType`、`getIntersectionType` 处理类型构造，`isTypeRelatedTo` 区分关系，`propertiesRelatedTo` 与 `compareSignaturesRelated` 处理对象和签名。不要从同一对象地址推出跨检查生命周期的相等。
+- [compilerRunner.ts](https://github.com/microsoft/TypeScript/blob/v4.9.5/src/testRunner/compilerRunner.ts) 分开验证诊断、输出、类型和符号。对照 [只读联合的诊断](https://github.com/microsoft/TypeScript/blob/v4.9.5/tests/baselines/reference/unionTypeReadonly.errors.txt) 和同名 `.types` 文件可以看到两种断言的差别。
+- TypeHintLua 用 `conformance/` 表达规范问题，`regression/` 保留组合场景，`projects/` 保留真实文件边界。用赋值反例和真实类型 API 检验类型，另由 LSP 验证编辑器观察结果。规范目标、已知差异、本次输出分开审阅。

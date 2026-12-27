@@ -228,32 +228,80 @@ pub fn serve(runtime: Runtime, global: Option<&str>) -> Result<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
+    use std::io::{Cursor, ErrorKind};
+
+    fn frame(body: &str) -> String {
+        format!("Content-Length: {}\r\n\r\n{body}", body.len())
+    }
 
     #[test]
     fn framing_supports_utf8_extra_headers_and_multiple_messages() {
-        let body = r#"{"jsonrpc":"2.0","method":"中文"}"#;
-        let frame = format!("content-length: {}\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\n\r\n{}", body.len(), body);
-        let mut input = Cursor::new(format!("{frame}{frame}"));
-        assert_eq!(
-            read_frame(&mut input).unwrap().unwrap().unwrap()["method"],
-            "中文"
+        let hello = json!({"jsonrpc": "2.0", "method": "中文😀"});
+        let next = json!({"jsonrpc": "2.0", "id": 0, "result": null});
+        let body = hello.to_string();
+        let first = format!(
+            "content-length: {}\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\n\r\n{body}",
+            body.len()
         );
-        assert!(read_frame(&mut input).unwrap().is_some());
-        assert!(read_frame(&mut input).unwrap().is_none());
+        let mut reader = Cursor::new(first.clone() + &frame(&next.to_string()));
+        assert_eq!(read_frame(&mut reader).unwrap().unwrap().unwrap(), hello);
+        assert_eq!(reader.position(), first.len() as u64);
+        assert_eq!(read_frame(&mut reader).unwrap().unwrap().unwrap(), next);
+        assert!(read_frame(&mut reader).unwrap().is_none());
     }
 
     #[test]
     fn rejects_invalid_truncated_and_oversized_frames() {
-        for input in [
-            "Content-Length: 3\r\nContent-Length: 3\r\n\r\n{} ".into(),
-            "Content-Length: -1\r\n\r\n".into(),
-            "Content-Type: x\r\n\r\n".into(),
-            "Content-Length: 5\r\n\r\n{}".into(),
-            format!("Content-Length: {}\r\n\r\n", MAX_BODY + 1),
-            "x".repeat(MAX_HEADER + 1),
+        for (input, expected) in [
+            (
+                "Content-Length: 3\r\nContent-Length: 3\r\n\r\n{} ".to_owned(),
+                ErrorKind::InvalidData,
+            ),
+            (
+                "Content-Length: -1\r\n\r\n".to_owned(),
+                ErrorKind::InvalidData,
+            ),
+            ("Content-Type: x\r\n\r\n".to_owned(), ErrorKind::InvalidData),
+            ("bad header\r\n\r\n".to_owned(), ErrorKind::InvalidData),
+            (
+                "Content-Length: 5\r\n\r\n{}".to_owned(),
+                ErrorKind::UnexpectedEof,
+            ),
+            ("Content-Length: 2\r\n".to_owned(), ErrorKind::UnexpectedEof),
+            (
+                format!("Content-Length: {}\r\n\r\n", MAX_BODY + 1),
+                ErrorKind::InvalidData,
+            ),
+            ("x".repeat(MAX_HEADER + 1), ErrorKind::InvalidData),
         ] {
-            assert!(read_frame(&mut Cursor::new(input)).is_err());
+            let failure = read_frame(&mut Cursor::new(&input)).unwrap_err();
+            assert_eq!(failure.kind(), expected, "input bytes: {}", input.len());
+        }
+    }
+
+    #[test]
+    fn header_limit_includes_the_terminating_blank_line() {
+        let suffix = "\r\nContent-Length: 2\r\n\r\n";
+        let pad = MAX_HEADER - suffix.len() - "X:".len();
+        let input = |count| Cursor::new(format!("X:{}{suffix}{{}}", "a".repeat(count)));
+        assert_eq!(
+            read_frame(&mut input(pad)).unwrap().unwrap().unwrap(),
+            json!({})
+        );
+        let failure = read_frame(&mut input(pad + 1)).unwrap_err();
+        assert_eq!(failure.kind(), ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn malformed_json_does_not_consume_the_next_frame() {
+        for body in ["", "{", "null false"] {
+            let mut reader = Cursor::new(frame(body) + &frame("null"));
+            assert!(read_frame(&mut reader).unwrap().unwrap().is_err());
+            assert_eq!(
+                read_frame(&mut reader).unwrap().unwrap().unwrap(),
+                Value::Null
+            );
+            assert!(read_frame(&mut reader).unwrap().is_none());
         }
     }
 }
