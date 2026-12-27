@@ -44,11 +44,52 @@ local function deduceHolder(m, node, root)
 	assert(m:tryResolveType(holder) == m.type.String)
 end
 
+local function stagedUnion(m, node)
+	local a = m:buildInterface(node, {x = m.type.Integer})
+	local b = m:buildInterface(node, {y = m.type.String})
+	local union = m:buildUnion(node, a, b)
+	assert(union.id > 0 and m:tryResolveType(union) == false)
+	assert(m:tryResolveType(a) == a and m:tryResolveType(b) == b)
+	assert(m:attachPairRelation(a, b, false) == nil)
+
+	-- In the current scheduler, merging this pair needs a relation task.
+	-- The waiting reader can observe the member set before normalization.
+	local members = union:getSetAwait()
+	H.members(members, a, b)
+	assert(m:tryResolveType(union) == false, "set publication exposed a premature union")
+	assert(m:attachPairRelation(a, b, false) == nil)
+
+	local ready = m:resolveType(union)
+	assert(m:tryResolveType(union) == ready)
+	H.members(ready:getTypeSet(), a, b)
+	assert(m:attachPairRelation(a, b, false) == "&")
+end
+
+local function nestedGuards(m, node, schedule)
+	local a = m:buildInterface(node, {x = m.type.Integer})
+	local b = m:buildInterface(node, {y = m.type.String})
+	H.rejects("outer guard sentinel", function()
+		schedule:withoutWaiting(function()
+			H.rejects("unresolved dependency", function() m:intersectReady(a, b) end)
+			assert(schedule:isWaitingForbidden(), "inner failure cleared outer guard")
+			assert(m:attachPairRelation(a, b, false) == nil)
+			error("outer guard sentinel")
+		end)
+	end)
+	assert(not schedule:isWaitingForbidden(), "outer failure leaked wait guard")
+	assert(m:attachPairRelation(a, b, false) == nil)
+	assert(m:resolveIntersect(a, b):getKind() == "overlap")
+	assert(m:intersectReady(a, b):getKind() == "overlap")
+	assert(m:attachPairRelation(a, b, false) == "&")
+end
+
 H.probe("G10", function(m, node)
 	local schedule = m:getScheduleManager()
 	local root = m:getStackManager():getRootStack()
 	delayedUnion(m, node, schedule)
 	deduceHolder(m, node, root)
+	stagedUnion(m, node)
+	nestedGuards(m, node, schedule)
 
 	local function pendingRelation()
 		local a = m:buildInterface(node, {x = m.type.Integer})

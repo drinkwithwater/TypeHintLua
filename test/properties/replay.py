@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 
 from harness.catalog import ROOT, read_json
 
@@ -30,6 +31,12 @@ def load_record(path, registry):
             or not isinstance(record.get("instance"), dict) or not record["instance"]):
         raise ValueError("expected a version 1 property replay with a registered ID and concrete input")
     canonical(record)
+    code = record["property"]
+    if "parent" in record or "assertion" in record:
+        if (not isinstance(record.get("parent"), str)
+                or not re.fullmatch(re.escape(code) + r"-[0-9a-f]{20}\.json", record["parent"])
+                or not isinstance(record.get("assertion"), str) or not record["assertion"].strip()):
+            raise ValueError("invalid counterexample parent or assertion")
     generation = record.get("generation")
     if generation is not None:
         if (not isinstance(generation, dict)
@@ -51,13 +58,12 @@ def load_record(path, registry):
                     or not 0 < result["checks"] <= result["planned"]):
                 raise ValueError("invalid recorded comparison counts")
             validate_failures(result.get("failures"))
-            # Diagnostics outside the selected lines are stored separately so a
-            # failing source with extra errors can still be replayed in full.
-            outside = record["property"] == "SRC-01" and any(
-                f["id"] == "outside-assertions" for f in result["failures"])
-            if (not result["failures"] and result["checks"] != result["planned"]
-                    or len(result["failures"]) > result["checks"] + int(outside)):
+            blocked = result["checks"] < result["planned"]
+            if (blocked != ("blocked" in result) or blocked and (
+                    code != "FIN-01" or not result["failures"]
+                    or not isinstance(result["blocked"], str) or not result["blocked"].strip())):
                 raise ValueError("inconsistent recorded comparison counts")
+            check_failure_count(code, result["checks"], result["failures"])
     # Only the property ID and data drive the replay. Never load a command,
     # module, binary, expected failure or allowance from the record.
     return record
@@ -75,14 +81,23 @@ def validate_failures(failures):
         ids.add(item["id"])
 
 
+def check_failure_count(code, count, failures):
+    # Diagnostics outside the selected lines are extra evidence, separate
+    # from the number of individual source assignments under test.
+    outside = code == "SRC-01" and any(f["id"] == "outside-assertions" for f in failures)
+    if len(failures) > count + int(outside):
+        raise ValueError(f"{code}: more failed comparisons than executed checks")
+
+
 def observe(code, adapter, instance):
     adapter.validate(code, instance)
     count, failures = adapter.evaluate(instance)
     validate_failures(failures)
     planned = adapter.expected_count(instance)
     if (type(count) is not int or type(planned) is not int or not 0 < count <= planned
-            or (not failures and count != planned)):
+            or count < planned and not (code == "FIN-01" and adapter.can_block(instance, count, failures))):
         raise ValueError(f"{code}: executed {count!r} checks, expected {planned!r}")
+    check_failure_count(code, count, failures)
     result = {"checks": count, "planned": planned, "failures": failures}
     if count < planned:
         result["blocked"] = "Dependent laws cannot be evaluated after a failed premise."

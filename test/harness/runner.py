@@ -140,6 +140,17 @@ def report(result, strict, pattern):
                     f"{scope['equivalentChains']}、{scope['subtypeChains']} 个。前提不成立的组合不计入相应断言。",
                     "",
                 ])
+                if "inhabitedWitnessPairs" in scope:
+                    lines.extend([
+                        f"包含成立 {scope['subtypePairs']} 对，其中严格包含 {scope['properSubtypePairs']} 对。"
+                        f"共同上界与共同下界各有 {scope['commonUpperTriples']}、{scope['commonLowerTriples']} 个三元组。"
+                        f"有单值见证的交叠对共 {scope['inhabitedWitnessPairs']} 对，"
+                        f"两边非空但互斥的 Never 对照共 {scope['neverCounterexamplePairs']} 对。"
+                        "这些是参考域的适用数，组合检查须等基础表通过后才执行。",
+                        "",
+                    ])
+            if row.get("blocked"):
+                lines.extend([f"{row['property']} 因前提失败未执行 {row['planned'] - row['checks']} 项断言。", ""])
         lines.extend(["## 尚待验证的语义范围（不计入统计）", ""])
         lines.extend(f"- {scope}" for scope in properties.DEFERRED)
         lines.append("")

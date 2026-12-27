@@ -16,7 +16,9 @@ from .host import run_lua
 ATOMS = ("nil", "false", "true", "int:1", "float:1.0", "str:")
 LEAVES = ATOMS + ("int:0", "int:-1", "float:2.5", "str:1", "str:a")
 FALSY = {"false", "nil"}
-POWER = "all-subsets-pairs-triples"
+POWER_V1 = "all-subsets-pairs-triples"
+POWER = "all-subsets-pairs-triples-v2"
+POWER_PLANS = (POWER_V1, POWER)
 WIDE = "wide-pairs-both-orders"
 TREES = "nested-unions-both-orders"
 PLANS = {"FIN-01": POWER, "FIN-02": WIDE, "FIN-03": TREES}
@@ -89,7 +91,7 @@ def _key(values):
 def _inputs(case):
     """Return expressions, independent denotations, and stable names for shrinking."""
     plan = case["plan"]
-    if plan == POWER:
+    if plan in POWER_PLANS:
         atoms = case.get("atoms")
         if (set(case) != {"plan", "atoms"} or not isinstance(atoms, list)
                 or not 1 <= len(atoms) <= len(ATOMS) or not all(a in ATOMS for a in atoms)
@@ -130,35 +132,62 @@ def _inputs(case):
 
 def validate(code, instance):
     """Validate saved instances, including shrunk subsets with noncontiguous ids."""
-    if not isinstance(instance, dict) or code not in PLANS or instance.get("plan") != PLANS[code]:
+    allowed = POWER_PLANS if code == "FIN-01" else (PLANS.get(code),)
+    if not isinstance(instance, dict) or code not in PLANS or instance.get("plan") not in allowed:
         raise ValueError(f"{code}: invalid finite operation plan")
     _inputs(instance)
 
 
 def enumeration(instance):
     """Eligible tuples in the reference domain, independent of the measured tables."""
+    k = len(instance["atoms"])
+    n = 2**k
+    domain = {"subsets": n, "pairs": n**2, "triples": n**3, "mutualSubtypePairs": n,
+              "identityChains": n, "equivalentChains": n, "subtypeChains": 4**k}
+    if instance["plan"] == POWER:
+        # A subset pair and a disjoint pair each allow three patterns per tag.
+        # For A,B <= C there are four choices when C contains the tag and
+        # only one otherwise. The dual C <= A,B has the same number of triples.
+        domain.update(subtypePairs=3**k, properSubtypePairs=3**k - n,
+                      inhabitedProperSubtypePairs=3**k - 2 * n + 1,
+                      commonUpperTriples=5**k, commonLowerTriples=5**k,
+                      inhabitedWitnessPairs=n**2 - 3**k,
+                      neverCounterexamplePairs=3**k - 2 * n + 1,
+                      overlapUnionRows=n**2)
+    return domain
+
+
+def _base_count(instance):
     n = 2 ** len(instance["atoms"])
-    return {"subsets": n, "pairs": n**2, "triples": n**3, "mutualSubtypePairs": n,
-            "identityChains": n, "equivalentChains": n, "subtypeChains": 4 ** len(instance["atoms"])}
+    return (9 if instance["plan"] == POWER else 8) * n + 10 * n**2
 
 
 def expected_count(instance):
-    """Number of scalar comparisons for a complete, valid observation."""
-    if instance["plan"] != POWER:
+    """Number of assertions for a complete table, counting each grouped row once."""
+    if instance["plan"] not in POWER_PLANS:
         return (2 * 8 + 2 * 9) * len(instance["samples"])
-    # Per subset: 8 observed fields and 7 laws. Per pair: 10 fields and 7 laws.
     # Mutual subtyping and the identity/equivalence chains each have n witnesses.
     # For A <= B <= C each tag has 4 membership patterns (000, 001, 011, 111).
     domain = enumeration(instance)
-    return ((8 + 7) * domain["subsets"] + (10 + 7) * domain["pairs"] + domain["mutualSubtypePairs"]
-            + domain["identityChains"] + domain["equivalentChains"] + domain["subtypeChains"]
-            + 4 * domain["triples"])
+    original = (_base_count(instance) + 7 * domain["subsets"] + 7 * domain["pairs"]
+                + domain["mutualSubtypePairs"] + domain["identityChains"]
+                + domain["equivalentChains"] + domain["subtypeChains"] + 4 * domain["triples"])
+    if instance["plan"] == POWER_V1:
+        return original
+    return (original + 8 * domain["subsets"] + 7 * domain["pairs"] + domain["overlapUnionRows"]
+            + 2 * domain["subtypePairs"] + 2 * domain["properSubtypePairs"]
+            + domain["inhabitedProperSubtypePairs"] + domain["commonUpperTriples"]
+            + domain["commonLowerTriples"] + domain["inhabitedWitnessPairs"]
+            + domain["neverCounterexamplePairs"])
 
 
-def _projections(s):
-    return dict(members=_key(s), truthy=_key(s - FALSY), falsy=_key(s & FALSY),
-                notnil=_key(s - {"nil"}), nilable="nil" in s, empty=not s,
-                rebuilt=_key(s), interned=True)
+def _projections(s, cross):
+    row = dict(members=_key(s), truthy=_key(s - FALSY), falsy=_key(s & FALSY),
+               notnil=_key(s - {"nil"}), nilable="nil" in s, empty=not s,
+               rebuilt=_key(s), interned=True)
+    if cross:
+        row["projectionsClosed"] = True
+    return row
 
 
 def _relation(a, b, bounds, closed):
@@ -174,6 +203,30 @@ def _relation(a, b, bounds, closed):
     if closed:
         row["closed"] = True
     return row
+
+
+def can_block(instance, count, failures):
+    """Only a failure in a complete base table can block composition."""
+    if (instance["plan"] not in POWER_PLANS or not failures
+            or type(count) is not int or count != _base_count(instance)):
+        return False
+    _, sets, names = _inputs(instance)
+    by_name = dict(zip(names, sets))
+    for failure in failures:
+        op, *keys = failure["id"].split("/")
+        if not all(key in by_name for key in keys):
+            return False
+        if len(keys) == 1:
+            row = _projections(by_name[keys[0]], instance["plan"] == POWER)
+        elif len(keys) == 2:
+            row = _relation(by_name[keys[0]], by_name[keys[1]], None, True)
+        else:
+            return False
+        if (op not in row or type(row[op]) is not type(failure["expected"])
+                or type(row[op]) is not type(failure["actual"])
+                or row[op] != failure["expected"] or row[op] == failure["actual"]):
+            return False
+    return True
 
 
 class _Checks:
@@ -196,23 +249,34 @@ class _Checks:
             self.compare(op, operands, value, actual[op])
 
 
-def _laws(check, names, unary, binary):
-    """Compose the measured Cayley tables, never the Python set operations.
+class _Tables:
+    """Index measured results only after checking closure on the actual Lua objects."""
+    def __init__(self, unary, binary):
+        self.labels = [row["members"] for row in unary]
+        positions = {key: i for i, key in enumerate(self.labels)}
+        n = len(unary)
+        self.empty = [row["empty"] for row in unary]
+        self.projections = {op: [positions[row[op]] for row in unary]
+                            for op in ("truthy", "falsy", "notnil")}
 
-    Lua verifies every join and meet lands on an actual input object. The
-    Python comparison has already checked its members and unique identity.
-    Thus u[u[a,b],c] indexes the row for that very object in the same runtime.
-    """
-    n = len(names)
-    labels = [row["members"] for row in unary]
-    positions = {key: i for i, key in enumerate(labels)}
-    indices = range(n)
+        def table(field):
+            return [[binary[a * n + b][field] for b in range(n)] for a in range(n)]
 
-    def table(field):
-        return [[binary[a * n + b][field] for b in indices] for a in indices]
+        self.identity = table("identity")
+        self.eq = table("equivalent")
+        self.sub = table("subtype")
+        self.overlap = table("overlap")
+        self.kind = table("kind")
+        self.join = [[positions[key] for key in row] for row in table("join")]
+        self.meet = [[positions[key] for key in row] for row in table("meet")]
 
-    same, eq, sub, overlap = map(table, ("identity", "equivalent", "subtype", "overlap"))
-    join, meet = ([[positions[key] for key in row] for row in table(op)] for op in ("join", "meet"))
+
+def _laws(check, names, reference, t, *, cross):
+    """Use the reference sets for premises only. Compose real measured operations."""
+    indices = range(len(names))
+    le = [[a <= b for b in reference] for a in reference]
+    labels, same, eq, sub = t.labels, t.identity, t.eq, t.sub
+    overlap, join, meet = t.overlap, t.join, t.meet
     for a in indices:
         args = (names[a],)
         check("identity-reflexive", args, True, same[a][a])
@@ -220,7 +284,7 @@ def _laws(check, names, unary, binary):
         check("subtype-reflexive", args, True, sub[a][a])
         check("union-idempotent", args, labels[a], labels[join[a][a]])
         check("intersection-idempotent", args, labels[a], labels[meet[a][a]])
-        yes, no = positions[unary[a]["truthy"]], positions[unary[a]["falsy"]]
+        yes, no = t.projections["truthy"][a], t.projections["falsy"][a]
         check("branch-cover", args, labels[a], labels[join[yes][no]])
         check("branch-disjoint", args, False, overlap[yes][no])
 
@@ -231,17 +295,18 @@ def _laws(check, names, unary, binary):
         for op, operation, dual in (("union", join, meet), ("intersection", meet, join)):
             check(op + "-commutative", args, labels[operation[a][b]], labels[operation[b][a]])
             check(op + "-absorbs", args, labels[a], labels[operation[a][dual[a][b]]])
-        if sub[a][b] and sub[b][a]:
+        if le[a][b] and le[b][a]:
             check("subtype-antisymmetric-modulo-equivalence", args, True, eq[a][b])
 
         for c in indices:
             args3 = (*args, names[c])
-            # Count implications only when their premises hold.
-            if same[a][b] and same[b][c]:
+            # One interned object per subset in this fragment only. An omitted
+            # edge in a measured relation must not remove a test obligation.
+            if a == b == c:
                 check("identity-transitive", args3, True, same[a][c])
-            if eq[a][b] and eq[b][c]:
+            if reference[a] == reference[b] == reference[c]:
                 check("equivalent-transitive", args3, True, eq[a][c])
-            if sub[a][b] and sub[b][c]:
+            if le[a][b] and le[b][c]:
                 check("subtype-transitive", args3, True, sub[a][c])
             check("union-associative", args3,
                   labels[join[join[a][b]][c]], labels[join[a][join[b][c]]])
@@ -251,12 +316,77 @@ def _laws(check, names, unary, binary):
                   labels[join[a][meet[b][c]]], labels[meet[join[a][b]][join[a][c]]])
             check("intersection-distributes", args3,
                   labels[meet[a][join[b][c]]], labels[join[meet[a][b]][meet[a][c]]])
+    if cross:
+        _cross_laws(check, names, reference, le, t)
+
+
+def _cross_laws(check, names, reference, le, t):
+    indices = range(len(names))
+    index = {s: i for i, s in enumerate(reference)}
+    bottom = index[frozenset()]
+    # In a shrunk domain without nil, the part that can be nil is empty.
+    nil = index.get(frozenset({"nil"}), bottom)
+    join, meet, sub, overlap = t.join, t.meet, t.sub, t.overlap
+    for a in indices:
+        for op, projection in t.projections.items():
+            p = projection[a]
+            check(op + "-subtype", (names[a],), True, sub[p][a])
+            check(op + "-idempotent", (names[a],), True, t.eq[projection[p]][p])
+        rest, removed = t.projections["notnil"][a], meet[a][nil]
+        check("notnil-cover", (names[a],), True, t.eq[join[rest][removed]][a])
+        check("notnil-disjoint", (names[a],), False, overlap[rest][removed])
+
+    # A row comparison is one assertion over all applicable C. Preserve the
+    # first violating C in the counterexample instead of emitting duplicate rows.
+    def row(op, args, violations):
+        first = next(violations, None)
+        check(op, args, [], [] if first is None else [names[first]])
+
+    for a, b in product(indices, repeat=2):
+        args = (names[a], names[b])
+        u, i = join[a][b], meet[a][b]
+        check("union-upper-bound", args, True, sub[a][u] and sub[b][u])
+        check("intersection-lower-bound", args, True, sub[i][a] and sub[i][b])
+        check("intersection-empty-payload", args, t.kind[a][b] == "empty", t.empty[i])
+        check("overlap-nonempty", args, not t.empty[i], overlap[a][b])
+        for op, projection in t.projections.items():
+            check(op + "-union", args, True, t.eq[projection[u]][join[projection[a]][projection[b]]])
+        row("overlap-union", args, (c for c in indices
+                                    if overlap[u][c] != (overlap[a][c] or overlap[b][c])))
+
+        if le[a][b]:
+            check("subtype-union", args, True, t.eq[u][b])
+            check("subtype-intersection", args, True, t.eq[i][a])
+        if le[a][b] and a != b:
+            row("union-monotone", args, (c for c in indices if not sub[join[a][c]][join[b][c]]))
+            row("intersection-monotone", args, (c for c in indices if not sub[meet[a][c]][meet[b][c]]))
+            if reference[a]:
+                row("overlap-monotone", args, (c for c in indices
+                                               if reference[a] & reference[c] and not overlap[b][c]))
+
+        # Select one inhabited singleton from the independent model, never the
+        # measured meet. Never is a lower bound too, but cannot witness a value.
+        common = reference[a] & reference[b]
+        if common:
+            witness = index[frozenset({min(common)})]
+            check("inhabited-lower-bound", (*args, names[witness]), True,
+                  not t.empty[witness] and sub[witness][a] and sub[witness][b] and overlap[a][b])
+        elif reference[a] and reference[b]:
+            check("never-not-a-witness", args, True,
+                  t.empty[bottom] and sub[bottom][a] and sub[bottom][b] and not overlap[a][b])
+
+        for c in indices:
+            if le[a][c] and le[b][c]:
+                check("union-least", (*args, names[c]), True, sub[u][c])
+            if le[c][a] and le[c][b]:
+                check("intersection-greatest", (*args, names[c]), True, sub[c][i])
 
 
 def evaluate(instance: dict) -> tuple[int, list[dict]]:
     exprs, sets, names = _inputs(instance)
-    exhaustive = instance["plan"] == POWER
-    observed = run_lua("finite.lua", {"expressions": exprs, "exhaustive": exhaustive})
+    exhaustive = instance["plan"] in POWER_PLANS
+    cross = instance["plan"] == POWER
+    observed = run_lua("finite.lua", {"expressions": exprs, "exhaustive": exhaustive, "cross": cross})
     n = len(exprs)
     if (not isinstance(observed, dict) or observed.keys() != {"unary", "binary"}
             or not all(isinstance(rows, list) for rows in observed.values())
@@ -264,7 +394,7 @@ def evaluate(instance: dict) -> tuple[int, list[dict]]:
         raise ValueError("incomplete finite observation tables")
     checks = _Checks()
     for i, row in enumerate(observed["unary"]):
-        checks.row((names[i],), _projections(sets[i]), row)
+        checks.row((names[i],), _projections(sets[i], cross), row)
     for k, row in enumerate(observed["binary"]):
         # Exhaustive rows are row-major. Other rows are adjacent forward/reverse pairs.
         i, j = divmod(k, n) if exhaustive else (k, k ^ 1)
@@ -274,7 +404,7 @@ def evaluate(instance: dict) -> tuple[int, list[dict]]:
             bounds = BOUNDS[exprs[start], exprs[start + 1]]
         checks.row((names[i], names[j]), _relation(sets[i], sets[j], bounds, exhaustive), row)
     if exhaustive and not checks.failures:
-        _laws(checks.compare, names, observed["unary"], observed["binary"])
+        _laws(checks.compare, names, sets, _Tables(observed["unary"], observed["binary"]), cross=cross)
     return checks.count, checks.failures
 
 
@@ -292,7 +422,7 @@ def _smaller_tree(expr):
 
 
 def candidates(instance: dict) -> Iterable[dict]:
-    field = "atoms" if instance["plan"] == POWER else "samples"
+    field = "atoms" if instance["plan"] in POWER_PLANS else "samples"
     items = instance[field]
     if len(items) > 1:
         if len(items) > 3:

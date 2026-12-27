@@ -12,8 +12,8 @@ class StructureOracleTests(unittest.TestCase):
     def test_direction_table_and_intersection_witnesses(self):
         fixed = structures.fixed()
         records, signatures = fixed["STR-01"], fixed["STR-02"]
-        self.assertEqual(structures.expected_count(records), 1741)
-        self.assertEqual(structures.expected_count(signatures), 1117)
+        self.assertEqual(structures.expected_count(records), 2296)
+        self.assertEqual(structures.expected_count(signatures), 1381)
         pairs = {p["id"]: p for p in records["samples"] + signatures["samples"]}
         # The target is always on the left. In particular, only the callback
         # case has two nested contravariant parameter positions.
@@ -25,7 +25,7 @@ class StructureOracleTests(unittest.TestCase):
                             "record-slots"},
             (False, True): {"result", "callback"},
             (False, False): {"write", "write-width", "conflict", "complement", "nested-write",
-                             "nested-overlap", "opposed", "parameter-count", "return-count"},
+                             "nested-overlap", "temporary", "opposed", "parameter-count", "return-count"},
         }
         self.assertEqual(pairs.keys(), set.union(*expected.values()))
         for directions, names in expected.items():
@@ -45,6 +45,32 @@ class StructureOracleTests(unittest.TestCase):
                         self.assertEqual(row["lr.kind"], "empty")
         self.assertEqual(pairs["complement"]["witness"]["fields"],
                          {"x": "Integer", "color": "String"})
+
+    def test_mutable_slots_are_invariant_even_under_a_read_only_wrapper(self):
+        integer = {"kind": "Struct", "fields": {"x": "Integer", "y": "String"}}
+        number = {"kind": "Struct", "fields": {"y": "String", "x": "Number"}}
+        view = {"kind": "Interface", "fields": {"x": "Number"}}
+        self.assertTrue(structures.contains(view, integer))
+        self.assertFalse(structures.contains(integer, view))
+        self.assertTrue(structures._same_shape(integer, dict(integer, fields={"y": "String", "x": "Integer"})))
+        for a, b in ((integer, number), (number, integer)):
+            self.assertFalse(structures.contains(a, b))
+            self.assertFalse(structures.contains(
+                {"kind": "Interface", "fields": {"cell": a}},
+                {"kind": "Interface", "fields": {"cell": b}}))
+
+    def test_legacy_plans_have_their_original_check_counts(self):
+        fixed = structures.fixed()
+        legacy = dict(fixed["STR-01"], plan="records",
+                      samples=[p for p in fixed["STR-01"]["samples"] if p["id"] != "temporary"])
+        signatures = dict(fixed["STR-02"], plan="signatures")
+        generated = structures.generate(random.Random(1729), 12, 3, 3)
+        self.assertEqual(structures.expected_count(legacy), 1741)
+        self.assertEqual(structures.expected_count(signatures), 1117)
+        self.assertEqual(structures.expected_count(dict(generated, plan="generated")), 1308)
+        self.assertEqual(structures.expected_count(generated), 1600)
+        with self.assertRaises(ValueError):
+            structures.validate("STR-01", dict(fixed["STR-01"], plan="records"))
 
     def test_common_function_witness_requires_both_directions_and_all_three_types(self):
         instance = structures.fixed()["STR-04"]
@@ -105,6 +131,59 @@ class StructureOracleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rows.pop()
                 structures.evaluate(instance)
+
+    def test_cold_hypotheses_do_not_publish_or_survive_exceptions(self):
+        records = structures.fixed()["STR-01"]
+        batch = dict(records, samples=[s for s in records["samples"]
+                                       if s["id"] in ("Point-Pixel", "complement", "temporary")])
+        rows = structures.run_lua("structures.lua", batch)
+        with patch.object(structures, "run_lua", return_value=rows):
+            self.assertEqual(structures.evaluate(batch), (structures.expected_count(batch), []))
+            for key, bad in (("assumed", False), ("symmetric", False), ("reverse", True),
+                             ("separate", True), ("directed", True), ("unwound", False),
+                             ("active.lr", ">"), ("afterRetry.rl", "&"),
+                             ("retryInclude", True), ("retryOverlap", True)):
+                with self.subTest(key=key), patch.dict(rows[1]["temporary"], {key: bad}):
+                    _, failures = structures.evaluate(batch)
+                    self.assertEqual(failures[0]["id"], "temporary/create-left/query-rl/" + key)
+            # The implementation can report self-consistent includeAll and
+            # Equal facts while selecting the wider operand for an exact meet.
+            point = rows[1]["Point-Pixel"]["leftType"]
+            for name, key, bad in (("Point-Pixel", "lr.type", point),
+                                   ("Point-Pixel", "rl.type", point),
+                                   ("Point-Pixel", "lr.empty", True),
+                                   ("complement", "witnessType", point)):
+                with self.subTest(name=name, key=key), patch.dict(rows[1][name], {key: bad}):
+                    _, failures = structures.evaluate(batch)
+                    self.assertEqual(failures[0]["id"], f"{name}/create-left/query-rl/{key}")
+
+    def test_symmetric_but_impossible_intersections_cannot_pass(self):
+        fixed = structures.fixed()
+        data = fixed["STR-02"]
+        data["samples"] = [s for s in data["samples"] if s["id"] == "opposed"]
+        rows = structures.run_lua("structures.lua", data)
+        a, c = fixed["STR-04"]["A"], fixed["STR-04"]["C"]
+        # No claim about which representation the general algorithm must choose.
+        # Enforce the protocol even if the fault occurs identically in all sessions.
+        for kind, value, nonempty, valid in [
+                ("overlap", "unrepresented", True, True),
+                ("empty", "Never", True, False),
+                ("overlap", "unrepresented", False, False),
+                ("exact", c, True, True),
+                ("exact", a, True, False)]:
+            changed = deepcopy(rows)
+            for session in changed:
+                for side in ("lr.", "rl."):
+                    payload = {"overlap": "false", "empty": "Never", "exact": "type"}[kind]
+                    session["opposed"].update({side + "kind": kind, side + "payload": payload,
+                                               side + "empty": kind == "empty", side + "type": value,
+                                               side + "nonempty": nonempty})
+            with self.subTest(kind=kind, valid=valid), patch.object(
+                    structures, "run_lua", return_value=changed):
+                count, failures = structures.evaluate(data)
+                self.assertEqual(count, structures.expected_count(data))
+                self.assertEqual(len(failures), 0 if valid else 8)
+                self.assertTrue(all(f["id"].endswith(".protocol") for f in failures))
 
     def test_seeded_round_trip_and_pair_preserving_reductions(self):
         sample = structures.generate(random.Random(819), 12, 3, 3)
@@ -175,9 +254,19 @@ class StructureOracleTests(unittest.TestCase):
         fake = deepcopy(instance)
         fake["sessions"][0]["query"].reverse()
         malformed.append(fake)
+        malformed.append(dict(instance, samples=instance["samples"][::-1]))
+        malformed.append(dict(instance, samples=[dict(point, left=point["right"])]))
         for fields in ({"x": "Never"}, {"x": "os.exit()"}, {}, dict.fromkeys("abcde", "Integer")):
             altered = {**point, "left": {"kind": "Interface", "fields": fields}}
             malformed.append({**instance, "samples": [altered]})
         for changed in malformed:
             with self.assertRaises(ValueError):
                 structures.validate("STR-01", changed)
+        generated = structures.generate(random.Random(31), 2, 4, 4)
+        left = {"kind": "Interface", "fields": dict.fromkeys("abcd", "Integer")}
+        right = {"kind": "Interface", "fields": dict.fromkeys("efgh", "Integer")}
+        too_wide = dict(generated, samples=[structures._pair("s1", left, right)])
+        with self.assertRaises(ValueError):
+            structures.validate("STR-03", too_wide)
+        with self.assertRaises(ValueError):
+            structures.validate("STR-03", dict(generated, samples=generated["samples"][::-1]))

@@ -57,17 +57,23 @@ H.withTypes(function(m)
 		return result
 	end
 
-	local values, rebuilt, domain = {}, {}, {}
+	local values, rebuilt, domain, projections = {}, {}, {}, {}
 	for i, expr in ipairs(input.expressions) do
 		local t = build(expr)
 		values[i], domain[t] = t, true
 		local alternate = rebuild(expr, T.Never)
 		rebuilt[i] = alternate
+		local yes, no, nonnil = t:trueType(), t:falseType(), t:notnilType()
+		if input.cross then projections[i] = {yes, no, nonnil} end
 		rows[i] = {
-			members=members(t), truthy=members(t:trueType()), falsy=members(t:falseType()),
-			notnil=members(t:notnilType()), nilable=t:isNilable(), empty=t:isNever(),
+			members=members(t), truthy=members(yes), falsy=members(no),
+			notnil=members(nonnil), nilable=t:isNilable(), empty=t:isNever(),
 			rebuilt=members(alternate), interned=rawequal(t, alternate),
 		}
+	end
+	-- Check the actual result objects, once every source is in the domain.
+	for i, p in ipairs(projections) do
+		rows[i].projectionsClosed = domain[p[1]] == true and domain[p[2]] == true and domain[p[3]] == true
 	end
 
 	local function observe(i, j)

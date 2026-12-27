@@ -46,6 +46,6 @@ local text:U = "y"
 
 **实现观测**　内部 G08、G09、G17 已验证三种交集结果和联合分支聚合。[表达式检查](../../thlua/stack/InstStack.thlua) 的 `META_EQ_NE` 仍请求精确交集，两个方向都产生内部诊断，擦除后执行均打印 `true`。详见[比较正序](../../test/cases/conformance/algebra/common_value.thlua)、[反序](../../test/cases/conformance/algebra/common_value_reverse.thlua)与[不相交反例](../../test/cases/conformance/algebra/disjoint_reject.thlua)。
 
-**函数反例**　[共同函数](../../test/cases/conformance/algebra/function_witness.thlua)接受任意数值并始终返回整数 1，因而既满足 `Fn(Integer):Ret(Integer)`，也满足 `Fn(Number):Ret(Number)`。分别按这两个签名接收同一个函数再判断相等，当前检查器允许将结果声明为恒假，运行时却打印 `true`。[STR-04](operations/10-algebraic-laws.md#str-04-互不可比签名的共同函数)直接核验两个方向的交集与交叠。
+**函数反例**　[共同函数](../../test/cases/conformance/algebra/function_witness.thlua)接受任意数值并始终返回整数 1，因而既满足 `Fn(Integer):Ret(Integer)`，也满足 `Fn(Number):Ret(Number)`。分别按这两个签名接收同一个函数再判断相等，当前检查器允许将结果声明为恒假，运行时却打印 `true`。[STR-04](operations/10-algebraic-laws.md#str-04-互不可比签名的共同函数)直接核验两个方向的交集与交叠。[另一组签名](../../test/cases/conformance/algebra/function_disjoint_inputs.thlua)分别接收整数和字符串，接受两者联合的函数依然能满足两侧。参见[共同值与精确交集的区别](operations/function-intersections.md)。
 
 **留待后续**　递归求解尚未得到结果与已经证明存在交叠是不同情形。递归假设、等待和增量缓存何时失效，暂不由本章规定。

@@ -77,14 +77,14 @@ def _pair(name, left, right):
 
 def _sessions():
     return [
-        {"create": order, "query": queries * 2}
+        {"create": order.copy(), "query": queries * 2}
         for order in (["left", "right"], ["right", "left"])
         for queries in (["lr", "rl"], ["rl", "lr"])
     ]
 
 
 def _batch(code, samples):
-    return {"plan": PLANS[code], "samples": samples, "sessions": _sessions()}
+    return {"plan": PLANS[code] + "-v2", "samples": samples, "sessions": _sessions()}
 
 
 def _function_overlap():
@@ -120,6 +120,7 @@ def fixed() -> dict[str, dict]:
         _pair("nested-read", _record("Interface", at=point), _record("Interface", at=pixel)),
         _pair("nested-write", _record("Struct", at=point), _record("Struct", at=pixel)),
         _pair("nested-overlap", _record("Interface", at=point), _record("Interface", at=color)),
+        _pair("temporary", _record("Interface", probe="Integer"), _record("Interface", probe="String")),
     ]
     identity = _fn(["Integer"], ["Integer"])
     fn = [
@@ -245,50 +246,81 @@ def _validate_type(spec, depth=0, in_signature=False):
         _validate_type(value, depth + 1, in_signature)
 
 
+def _reduction_of(spec, original):
+    """Only edits offered by _reductions are valid under a fixed sample name."""
+    if isinstance(original, str):
+        return spec == original
+    if isinstance(spec, str):
+        return spec == "Integer"
+    if spec["kind"] != original["kind"]:
+        return False
+    if spec["kind"] == "Fn":
+        # A deletion cannot reorder the remaining tuple components.
+        for part in ("params", "returns"):
+            remaining = iter(original[part])
+            for item in spec[part]:
+                if not any(_reduction_of(item, prior) for prior in remaining):
+                    return False
+        return True
+    fields = original["fields"]
+    return all(k in fields and _reduction_of(v, fields[k]) for k, v in spec["fields"].items())
+
+
 def validate(code, instance):
     if code == "STR-04":
         if instance != _function_overlap():
             raise ValueError("expected the complete A/B/C function overlap group")
         return
     if (code not in PLANS or not isinstance(instance, dict)
-            or set(instance) != {"plan", "samples", "sessions"} or instance["plan"] != PLANS[code]
+            or set(instance) != {"plan", "samples", "sessions"}
+            or instance["plan"] not in (PLANS[code], PLANS[code] + "-v2")
             or instance["sessions"] != _sessions()):
         raise ValueError("invalid structural plan or session order")
     samples = instance["samples"]
     if not isinstance(samples, list) or not 1 <= len(samples) <= 120:
         raise ValueError("invalid structural sample count")
-    registered = {p["id"]: p for p in fixed().get(code, {}).get("samples", [])}
-    seen = set()
+    registered = {} if code == "STR-03" else {p["id"]: p for p in fixed()[code]["samples"]}
+    if instance["plan"] == "records":
+        del registered["temporary"]
+    order = list(registered) if registered else [f"s{i}" for i in range(1, 121)]
+    remaining = iter(order)
     for pair in samples:
         if not isinstance(pair, dict) or not {"id", "left", "right"} <= pair.keys():
             raise ValueError("incomplete structural comparison")
         name, left, right = pair["id"], pair["left"], pair["right"]
-        if not isinstance(name, str) or name in seen:
-            raise ValueError("invalid or duplicate structural sample id")
-        seen.add(name)
+        if not isinstance(name, str) or name not in remaining:
+            raise ValueError("unknown, duplicate or reordered structural sample id")
         _validate_type(left)
         if right != "reuse":
             _validate_type(right)
             if (left["kind"] == "Fn") != (right["kind"] == "Fn"):
                 raise ValueError("records and functions must be compared separately")
         if registered:
-            original = registered.get(name)
-            if (not original or original["left"]["kind"] != left["kind"]
-                    or (original["right"] == "reuse") != (right == "reuse")
-                    or right != "reuse" and original["right"]["kind"] != right["kind"]):
-                raise ValueError("unregistered fixed comparison")
-        elif (not re.fullmatch(r"s[1-9][0-9]{0,2}", name)
-              or int(name[1:]) > 120 or right == "reuse"):
+            original = registered[name]
+            if not all(_reduction_of(pair[k], original[k]) for k in ("left", "right")):
+                raise ValueError("fixed comparison must be an original or its reduction")
+        elif right == "reuse":
             raise ValueError("invalid generated comparison")
+        if "witness" in pair:
+            _validate_type(pair["witness"])
         if pair != _pair(name, left, right):
             raise ValueError("unrecognized fields or invalid overlap witness")
 
 
-def _expected(pair):
+def _expected(pair, extended=True):
     reuse = pair["right"] == "reuse"
     l = pair["left"]
     r = l if reuse else pair["right"]
     facts = {"sameObject": reuse, "sameId": reuse, "sameSet": reuse, "memberCount": 1 if reuse else 2}
+    if extended:
+        facts.update(leftType=l, rightType=r)
+        if "witness" in pair:
+            facts["witnessType"] = pair["witness"]
+        if pair["id"] == "temporary":
+            facts.update(assumed=True, reverse=False, separate=False, symmetric=True, directed=False,
+                         unwound=True, retryInclude=False, retryOverlap=False)
+            for stage in ("active.", "afterRetry."):
+                facts[stage + "lr"] = facts[stage + "rl"] = "absent"
     lr, rl = contains(l, r), contains(r, l)
     for direction, a, b, ab, ba in (("lr", l, r, lr, rl), ("rl", r, l, rl, lr)):
         prefix = direction + "."
@@ -316,28 +348,45 @@ def _expected(pair):
         facts[prefix + "nonempty"] = kind != "empty"
         facts[prefix + "matchesTarget"] = ba
         facts[prefix + "matchesSource"] = ab
+        if extended:
+            facts[prefix + "empty"] = kind == "empty"
+            facts[prefix + "type"] = (b if ab else a if ba else
+                                      "Never" if kind == "empty" else "unrepresented")
     return facts
 
 
 # For incomparable functions compare both orientations without asserting emptiness.
 _MIRROR = {"kind": "kind", "payload": "payload", "nonempty": "nonempty",
            "matchesTarget": "matchesSource", "matchesSource": "matchesTarget"}
+_EXTENDED_MIRROR = {**_MIRROR, "empty": "empty", "type": "type"}
+_DESCRIPTORS = {"leftType", "rightType", "witnessType", "lr.type", "rl.type"}
 
 
 def _model(instance):
     if not isinstance(instance, dict):
         raise ValueError("expected structural input")
-    code = next((k for k, v in PLANS.items() if instance.get("plan") == v), None)
+    code = next((k for k, v in PLANS.items() if instance.get("plan") in (v, v + "-v2")), None)
     validate(code, instance)
-    return {p["id"]: _expected(p) for p in instance["samples"]}
+    extended = instance["plan"].endswith("-v2")
+    return {p["id"]: _expected(p, extended) for p in instance["samples"]}
 
 
 def expected_count(instance):
-    if instance.get("plan") == FUNCTION_OVERLAP:
+    if isinstance(instance, dict) and instance.get("plan") == FUNCTION_OVERLAP:
         validate("STR-04", instance)
         return 1
     model = _model(instance)
-    per_plan = sum(len(row) + (0 if "lr.kind" in row else len(_MIRROR)) for row in model.values())
+    # Keep the legacy comparison budget for stored inputs. Independently
+    # count the v2 descriptors, protocol checks and temporary context group.
+    extended = instance["plan"].endswith("-v2")
+    per_plan = 0
+    for pair in instance["samples"]:
+        if pair["left"]["kind"] == "Fn":
+            per_plan += 26 if "lr.kind" in model[pair["id"]] else 21
+        else:
+            per_plan += 28 + 2 * ("witness" in pair)
+        if extended:
+            per_plan += 6 + ("witness" in pair) + 12 * (pair["id"] == "temporary")
     plans = len(instance["sessions"])
     return plans * per_plan + (plans - 1) * len(model)
 
@@ -359,22 +408,55 @@ def _check_function_overlap(instance):
     return 1, [{"id": "common-witness", "expected": expected, "actual": actual}]
 
 
+def _check_meet_protocol(check, prefix, row, expected):
+    """A general signature meet is unknown. Its protocol and lower bounds are not."""
+    for side in ("lr.", "rl."):
+        kind = row[side + "kind"]
+        shape = row[side + "type"]
+        if kind == "exact":
+            valid = (isinstance(shape, dict) and contains(expected["leftType"], shape)
+                     and contains(expected["rightType"], shape))
+        else:
+            valid = shape == ("Never" if kind == "empty" else "unrepresented")
+        # An exact meet equal to either operand would imply comparability.
+        target = dict(empty=kind == "empty", nonempty=kind != "empty",
+                      matchesSource=False, matchesTarget=False, validResult=True)
+        actual = {key: row[side + key] for key in target if key != "validResult"}
+        actual["validResult"] = valid
+        check(prefix + side + "protocol", target, actual)
+
+
+def _same_shape(expected, actual):
+    # The mirror check compares two observations, so validate both operands.
+    for spec in (expected, actual):
+        if isinstance(spec, dict):
+            _validate_type(spec)
+        elif spec not in ("Never", "unrepresented", *DOMAINS):
+            raise ValueError("invalid structural result")
+    if isinstance(actual, dict) and isinstance(expected, dict):
+        return contains(expected, actual) and contains(actual, expected)
+    return expected == actual
+
+
 def evaluate(instance):
     if isinstance(instance, dict) and instance.get("plan") == FUNCTION_OVERLAP:
         return _check_function_overlap(instance)
     model = _model(instance)
+    extended = instance["plan"].endswith("-v2")
+    mirror_fields = _EXTENDED_MIRROR if extended else _MIRROR
     sessions = instance["sessions"]
     observed = run_lua("structures.lua", instance)
     if not isinstance(observed, list) or len(observed) != len(sessions):
         raise ValueError("incomplete structural observations")
     failures, count = [], 0
 
-    def check(label, expected, actual):
+    def check(label, expected, actual, shape=False):
         nonlocal count
-        if type(actual) is not type(expected):
+        if not shape and type(actual) is not type(expected):
             raise ValueError(f"wrong type for {label}: {actual!r}")
+        same = _same_shape(expected, actual) if shape else actual == expected
         count += 1
-        if actual != expected:
+        if not same:
             failures.append({"id": label, "expected": expected, "actual": actual})
 
     for i, (session, observations) in enumerate(zip(sessions, observed)):
@@ -386,11 +468,11 @@ def evaluate(instance):
             row = observations[name]
             keys = set(expected)
             if "lr.kind" not in expected:
-                keys.update(direction + suffix for direction in ("lr.", "rl.") for suffix in _MIRROR)
+                keys.update(direction + suffix for direction in ("lr.", "rl.") for suffix in mirror_fields)
             if not isinstance(row, dict) or row.keys() != keys:
                 raise ValueError(f"malformed observation for {name}")
             for key, value in expected.items():
-                check(prefix + key, value, row[key])
+                check(prefix + key, value, row[key], shape=key in _DESCRIPTORS)
             if "lr.kind" not in expected:
                 protocol = {"empty": "Never", "exact": "type", "overlap": "false"}
                 for side in ("lr.", "rl."):
@@ -398,11 +480,13 @@ def evaluate(instance):
                     if (not isinstance(kind, str) or kind not in protocol
                             or row[side + "payload"] != protocol[kind]):
                         raise ValueError(f"invalid intersection result for {name}")
-                for key, mirror in _MIRROR.items():
+                for key, mirror in mirror_fields.items():
                     lhs, rhs = row["lr." + key], row["rl." + mirror]
-                    if type(lhs) is not (str if key in ("kind", "payload") else bool):
+                    if key != "type" and type(lhs) is not (str if key in ("kind", "payload") else bool):
                         raise ValueError(f"invalid intersection observation for {name}")
-                    check(prefix + "symmetry." + key, lhs, rhs)
+                    check(prefix + "symmetry." + key, lhs, rhs, shape=key == "type")
+                if extended:
+                    _check_meet_protocol(check, prefix, row, expected)
             if i:
                 # The first session is a separate comparison, never the model.
                 check(prefix + "order", observed[0][name], row)
@@ -433,6 +517,13 @@ def _reductions(spec):
                     yield (part, key, *path), {**spec, part: nested}
 
 
+def _record_width(spec):
+    if isinstance(spec, str):
+        return 0
+    fields = spec["fields"]
+    return max(len(fields), *(_record_width(value) for value in fields.values()))
+
+
 def candidates(instance):
     if instance["plan"] == FUNCTION_OVERLAP:
         return  # Both comparisons and the shared witness are indispensable.
@@ -456,6 +547,10 @@ def candidates(instance):
                 edits.append((a, right[path]))
             for l, r in edits:
                 pair = _pair(sample["id"], l, r)
-                # Removing a conflicting field can introduce a large new witness.
+                # Removing a conflicting field can create a new witness. Do not
+                # silently exceed the original batch width, even on hand replays.
+                if "witness" in pair and _record_width(pair["witness"]) > max(
+                        _record_width(a), _record_width(b), _record_width(sample.get("witness", ""))):
+                    continue
                 if len(json.dumps(pair)) < len(json.dumps(sample)):
                     yield {**instance, "samples": samples[:i] + [pair] + samples[i+1:]}

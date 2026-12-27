@@ -29,6 +29,8 @@
 | `Fn(OrNil(String)):Ret(String)` | `Fn():Ret(String)` | 允许。缺省首项可按 nil 处理 |
 | `Fn():Ret(String)` | `Fn(OrNil(String)):Ret(String)` | 拒绝。目标允许显式传入字符串 |
 
+**交叠与赋值**　[回显函数](../../test/cases/conformance/functions/signature_result.thlua)被声明为接收和返回 Number。仅凭该声明，不能保证整数输入一定返回整数。反过来，两个函数签名即使互不可赋值，也可能由[同一个函数](../../test/cases/conformance/algebra/function_witness.thlua)实现。详见[函数交集审查](operations/function-intersections.md)。
+
 方法还须检查接收者。把具有 `run=Fn(Save)` 的结构作为要求 `run=Mfn()` 的接口使用时，要验证该结构自身能传给 `run`。另一个结构即便有同名方法，若只接受 `Save` 而不能接受自身，也不满足接口。
 
 **实现观测**　[TypedFunction:assumeIncludeFn](../../thlua/type/func/TypedFunction.thlua) 反向比较参数元组，正向比较返回分支。[TypedMemberFunction:toTypeFn](../../thlua/type/func/TypedMemberFunction.thlua) 把接收者加在首项。见 [G19](../../test/internal/probes/19_function_union_relations.lua) 对两种变型的独立验证、[函数与成员双向赋值](../../test/cases/regression/function_variance.thlua) 和 [方法接收者](../../test/cases/regression/method_receiver.thlua)。

@@ -61,9 +61,13 @@ def binary_digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def report_record(code, instance, generation, result):
-    return {"version": VERSION, "property": code, "instance": instance, "generation": generation,
-            "binary_sha256": binary_digest(binary()), "result": result}
+def report_record(code, instance, generation, result, replay=None):
+    record = {"version": VERSION, "property": code, "instance": instance, "generation": generation,
+              "binary_sha256": binary_digest(binary()), "result": result}
+    if replay and "parent" in replay:
+        # A reduced batch remains a child even after a successful replay.
+        record.update(parent=replay["parent"], assertion=replay["assertion"])
+    return record
 
 
 def save_reductions(code, instance, record, original_path, budget):
@@ -106,10 +110,10 @@ class PropertyCase(unittest.TestCase):
             result = observe(code, adapter_for(code), instance)
         except Exception as error:
             if binary().is_file():
-                record = report_record(code, instance, self.generation, {"error": str(error)})
+                record = report_record(code, instance, self.generation, {"error": str(error)}, self.replay)
                 row["replay"] = save(record).relative_to(ROOT).as_posix()
             raise
-        record = report_record(code, instance, self.generation, result)
+        record = report_record(code, instance, self.generation, result, self.replay)
         path = save(record)
         row.update(result, replay=path.relative_to(ROOT).as_posix(), generation=self.generation)
         failures = result["failures"]
@@ -160,6 +164,38 @@ def configure(args, parser):
     args.properties |= args.generated_only or args.shrink or args.replay is not None
 
 
+def check_batch(code, instance, generation, reduced):
+    """Check a validated concrete batch without regenerating any samples."""
+    if code not in GENERATED:
+        raise ValueError(f"{code}: unexpected generator metadata")
+    samples = instance["samples"]
+    ids = [int(s["id"][1:]) for s in samples]
+    original = range(1, generation["count"] + 1)
+    if (any(i not in original for i in ids) or ids != sorted(set(ids))
+            or not reduced and ids != list(original)):
+        raise ValueError(f"{code}: missing, reordered or out-of-range sample")
+
+    def check_size(value, depth):
+        if isinstance(value, str):
+            return
+        if isinstance(value, list):
+            groups = [value]  # a Union expression
+        elif value["kind"] == "Fn":
+            groups = [value["params"], value["returns"]]
+        else:
+            groups = [value["fields"].values()]
+        for group in groups:
+            if depth >= generation["depth"] or len(group) > generation["width"]:
+                raise ValueError(f"{code}: sample exceeds declared generator bounds")
+            for child in group:
+                check_size(child, depth + 1)
+
+    for s in samples:
+        for key in ("left", "right", "witness"):
+            if key in s:
+                check_size(s[key], 0)
+
+
 def examples(args):
     catalog, fixed, gaps = registry()
     replay = load_record(args.replay, catalog) if args.replay is not None else None
@@ -171,17 +207,14 @@ def examples(args):
         if replay:
             instance = replay["instance"]
             generation = replay.get("generation")
-            if generation and (code not in GENERATED or not isinstance(instance.get("samples"), list)
-                               or len(instance["samples"]) > generation["count"]):
-                raise ValueError(f"{code}: inconsistent generator metadata")
         elif code in GENERATED:
             generation = dict(version=VERSION, seed=args.seed, count=args.generate,
                               depth=args.depth, width=args.width)
             instance = adapter.generate(random.Random(args.seed), args.generate, args.depth, args.width)
-            if len(instance["samples"]) != args.generate:
-                raise ValueError(f"{code}: generator dropped samples")
         else:
             instance = fixed[code]
         adapter.validate(code, instance)
+        if generation:
+            check_batch(code, instance, generation, bool(replay and "parent" in replay))
         yield PropertyCase(code, entry, instance, generation, gaps.get(code), args.spec_strict,
                            args.shrink_budget if args.shrink else 0, replay)

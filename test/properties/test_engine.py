@@ -1,10 +1,12 @@
 """Counterexamples must remain reproducible without widening the gap allowance."""
 import copy
 import json
+import random
 import re
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from harness.catalog import ROOT, TEST, load, read_json
@@ -48,6 +50,29 @@ class PropertyEngineTests(unittest.TestCase):
         self.assertEqual(suite.classify(subset, [], gap), "PASS")
         self.assertNotEqual(replay.canonical(True), replay.canonical(1))
 
+    def test_dual_modes_do_not_mask_an_incomplete_or_failed_observation(self):
+        code = "SRC-01"
+        known = self.gaps[code]
+        failures = known["observed"]
+        for status, result, allowed in [
+            ("KNOWN_GAP", (2, failures), (True, False)),
+            ("RESOLVED", (2, []), (False, True)),
+            ("REGRESSION", (2, failures[:1]), (False, False)),
+            ("ERROR", (1, failures), (False, False)),
+            ("ERROR", TimeoutError("checker"), (False, False)),
+        ]:
+            for strict in (False, True):
+                item = suite.PropertyCase(code, self.registry[code], known["instance"], None,
+                                          known, strict, 0)
+                with self.subTest(status=status, strict=strict, observed=result), patch.object(
+                        sources, "evaluate", side_effect=[result]), patch.object(
+                        suite, "save", return_value=ROOT / "test.json"), patch.object(
+                        suite, "binary_digest", return_value="fake"):
+                    outcome = item.run()
+                    self.assertEqual(item.observation["status"], status)
+                    self.assertEqual(outcome.wasSuccessful(), allowed[strict])
+                    self.assertEqual(bool(outcome.errors), status == "ERROR")
+
     def test_record_is_data_only_and_rejects_redirected_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             record = {"version": 1, "property": "SRC-02", "instance": self.fixed["SRC-02"]}
@@ -71,9 +96,50 @@ class PropertyEngineTests(unittest.TestCase):
 
     def test_dropped_comparisons_and_duplicate_failures_cannot_pass(self):
         failure = self.gaps["SRC-01"]["observed"][0]
-        for result in ((0, []), (1, []), (2, [failure, failure]), (2, [dict(failure, actual=failure["expected"])])):
+        for result in ((0, []), (1, []), (1, [failure]), (1, self.gaps["SRC-01"]["observed"]),
+                       (2, [failure, failure]), (2, [dict(failure, actual=failure["expected"])])):
             with patch.object(sources, "evaluate", return_value=result), self.assertRaises(ValueError):
                 replay.observe("SRC-01", sources, self.fixed["SRC-01"])
+
+    def test_only_a_recorded_reduction_can_keep_a_partial_generated_batch(self):
+        meta = dict(version=1, seed=819, count=3, depth=3, width=3)
+        with tempfile.TemporaryDirectory() as tmp:
+            def load(data):
+                path = replay.save(data, Path(tmp))
+                args = SimpleNamespace(replay=path, generated_only=False, spec_strict=False, shrink=False)
+                return list(suite.examples(args))[0]
+
+            for code in sorted(suite.GENERATED):
+                instance = suite.adapter_for(code).generate(random.Random(819), 3, 3, 3)
+                original = dict(version=1, property=code, instance=instance, generation=meta)
+                self.assertEqual(load(original).instance, instance)
+                samples = instance["samples"]
+                partial = dict(original, instance=dict(instance, samples=samples[1:]))
+                with self.assertRaises(ValueError):
+                    load(partial)
+                child = dict(partial, parent=replay.save(original, Path(tmp)).name, assertion="s2/test")
+                with patch.object(suite.adapter_for(code), "generate", side_effect=AssertionError):
+                    case = load(child)
+                    with patch.object(suite, "binary_digest", return_value="test"):
+                        saved = suite.report_record(code, case.instance, meta, {"error": "test"}, case.replay)
+                    self.assertEqual(load(saved).instance, partial["instance"])
+                    self.assertEqual(saved["parent"], child["parent"])
+                for bad in (dict(child, parent="../other.json"), dict(child, assertion=""),
+                            dict(child, instance=dict(instance, samples=[dict(samples[0], id="s95")])),
+                            dict(original, instance=dict(instance, samples=samples[::-1]))):
+                    with self.assertRaises(ValueError):
+                        load(bad)
+
+    def test_replay_checks_declared_size_not_only_the_global_limit(self):
+        meta = dict(version=1, seed=1, count=1, depth=1, width=1)
+        for code, value in [("FIN-03", [["true"]]), ("FIN-03", ["true", "false"]),
+                            ("STR-03", {"kind": "Fn", "params": ["Integer", "String"],
+                                        "returns": ["Integer"]}),
+                            ("STR-03", {"kind": "Interface", "fields": {
+                                "x": {"kind": "Interface", "fields": {"y": "Integer"}}}})]:
+            data = {"samples": [{"id": "s1", "left": value, "right": value}]}
+            with self.assertRaisesRegex(ValueError, "bounds"):
+                suite.check_batch(code, data, meta, False)
 
     def test_single_shrinking_preserves_failure_class_and_required_steps(self):
         def fake_checker(source):
