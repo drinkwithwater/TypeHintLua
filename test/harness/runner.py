@@ -8,6 +8,7 @@ import unittest
 
 from .catalog import ROOT, TEST, load
 from .language import LanguageCase, examples, must_fail
+from properties import suite as properties
 
 
 def walk(suite):
@@ -18,11 +19,14 @@ def walk(suite):
             yield item
 
 
-def suite_items(strict):
+def suite_items(args):
+    yield from properties.examples(args)
+    if args.properties:
+        return
     cases, gaps = load()
-    yield from examples(cases, gaps, strict)
+    yield from examples(cases, gaps, args.spec_strict)
     loader = unittest.TestLoader()
-    for folder in ("harness", "internal", "integration"):
+    for folder in ("harness", "internal", "integration", "properties"):
         for path in sorted((TEST / folder).glob("test_*.py")):
             module = f"{folder}.{path.stem}"
             suite = loader.loadTestsFromName(module)
@@ -34,7 +38,10 @@ def suite_items(strict):
 def aliases(item):
     name = item.id()
     yield name
-    if hasattr(item, "case"):
+    if isinstance(item, properties.PropertyCase):
+        yield from item.entry["operations"]
+        yield from item.entry["rules"]
+    elif hasattr(item, "case"):
         case = item.case
         yield case["name"]
         if "rule" in case:
@@ -62,7 +69,9 @@ def select(items, pattern, strict):
             selected.append(item)
     if not selected:
         raise ValueError("no tests matched; refusing a vacuous success")
-    if strict and not any(getattr(t, "phase", "") == "check" and t.case.get("rule") for t in selected):
+    if strict and not any(isinstance(t, properties.PropertyCase) or
+                          (isinstance(t, LanguageCase) and t.phase == "check" and t.case.get("rule"))
+                          for t in selected):
         raise ValueError("strict selection has no specification checks")
     return selected
 
@@ -82,7 +91,7 @@ class Results(unittest.TextTestResult):
         errors, failures, skipped = details(self.errors), details(self.failures), details(self.skipped)
         # A completed comparison accounts for at most one assertion failure.
         # A separate failure in a fixture or cleanup must not appear as a known gap.
-        intentional = (isinstance(test, LanguageCase) and row["status"] != "ERROR"
+        intentional = (isinstance(test, (LanguageCase, properties.PropertyCase)) and row["status"] != "ERROR"
                        and must_fail(row["status"], test.strict, test.phase))
         if errors or len(failures) > int(intentional):
             row["status"] = "ERROR"
@@ -96,8 +105,10 @@ class Results(unittest.TextTestResult):
 
 def reproduce(row, strict, binary):
     quoted = "'" + binary.replace("'", "''") + "'" if os.name == "nt" else shlex.quote(binary)
-    flags = "--spec-strict " if strict and row.get("phase") == "check" and row.get("rule") else ""
-    return f"python test.py --binary {quoted} {flags}--filter {row['id']}"
+    spec = row.get("rule") or row.get("property")
+    flags = "--spec-strict " if strict and row.get("phase") == "check" and spec else ""
+    target = f"--replay {row['replay']}" if "replay" in row else f"--filter {row['id']}"
+    return f"python test.py --binary {quoted} {flags}{target}"
 
 
 def report(result, strict, pattern):
@@ -108,8 +119,31 @@ def report(result, strict, pattern):
     summary = ", ".join(f"{key}={value}" for key, value in sorted(totals.items()))
     data = {"mode": mode, "filter": pattern, "binary": os.environ["THLUA_TEST_BINARY"],
             "successful": result.wasSuccessful(), "counts": totals, "results": result.rows}
-    (folder / (mode + ".json")).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     lines = [f"# {mode}", "", summary, ""]
+    checked = [r for r in result.rows if "property" in r]
+    if checked:
+        data["deferred"] = properties.DEFERRED
+        lines.extend(["| 性质 | 状态 | 实测 / 计划断言 | 回放文件 |", "| --- | --- | ---: | --- |"])
+        for row in checked:
+            replay = row.get("replay", "")
+            print(f"{row['property']}  {row.get('checks', 0)} checks  {replay}", file=sys.stderr)
+            lines.append(f"| {row['property']} | {row['status']} | {row.get('checks', 0)} / "
+                         f"{row.get('planned', '?')} | {replay} |")
+        lines.append("")
+        for row in checked:
+            if "enumeration" in row:
+                scope = row["enumeration"]
+                lines.extend([
+                    f"FIN-01 参考域有 {scope['subsets']} 个子集、{scope['pairs']} 个有序对、"
+                    f"{scope['triples']} 个有序三元组。双向包含的有序对有 {scope['mutualSubtypePairs']} 个。"
+                    f"满足身份、等价、子类型传递律前提的三元组分别有 {scope['identityChains']}、"
+                    f"{scope['equivalentChains']}、{scope['subtypeChains']} 个。前提不成立的组合不计入相应断言。",
+                    "",
+                ])
+        lines.extend(["## 尚待验证的语义范围（不计入统计）", ""])
+        lines.extend(f"- {scope}" for scope in properties.DEFERRED)
+        lines.append("")
+    (folder / (mode + ".json")).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for row in result.rows:
         if row["status"] == "PASS":
             continue
@@ -124,8 +158,8 @@ def report(result, strict, pattern):
 
 def run(args, parser):
     try:
-        selected = select(suite_items(args.spec_strict), args.filter, args.spec_strict)
-    except (ValueError, KeyError) as error:
+        selected = select(suite_items(args), args.filter, args.spec_strict)
+    except (ValueError, KeyError, TypeError, OSError) as error:
         parser.error(str(error))
     if args.list:
         for item in selected:

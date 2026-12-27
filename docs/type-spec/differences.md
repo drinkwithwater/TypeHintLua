@@ -1,6 +1,6 @@
 # 规范与当前实现的差异
 
-在同一检查器上用 76 个规范输入核验 19 条规则。以下 12 个输入未达到目标，按八组现象列出。一个问题可能同时引起误报和漏报。表中的“通过”指零诊断。点击用例可查看完整源码，`--filter` 可直接接文件名去掉扩展名后的部分。
+在同一检查器上用 80 个规范输入核验 19 条规则。以下 13 个输入未达到目标，按九组现象列出。一个问题可能同时引起误报和漏报。表中的“通过”指零诊断。点击用例可查看完整源码，`--filter` 可直接接文件名去掉扩展名后的部分。
 
 | 规则 | 复现输入 | 目标 | 当前结果 |
 | --- | --- | --- | --- |
@@ -8,10 +8,15 @@
 | [ALG-02](03-algebra.md) | [sparse_categories](../../test/cases/conformance/algebra/sparse_categories.thlua) | 构造联合并赋入已有单值应通过 | 检查器以 JSON 诊断报告 `next` 收到 nil |
 | [ALG-02](03-algebra.md) | [categories_false](../../test/cases/conformance/algebra/categories_false.thlua) | 加入 False 后仍须拒绝 `2` 和 `"y"`，共两条错误 | 零诊断。去掉一个类别的[对照](../../test/cases/conformance/algebra/categories_control.thlua)能正确拒绝 |
 | [ALG-03](03-algebra.md) | [common_value](../../test/cases/conformance/algebra/common_value.thlua)、[common_value_reverse](../../test/cases/conformance/algebra/common_value_reverse.thlua) | 比较可指向同一表的接口应通过 | 正反方向都报告 `non-representable overlap`，擦除后均打印 true |
+| [ALG-03](03-algebra.md) | [function_witness](../../test/cases/conformance/algebra/function_witness.thlua) | 同一函数能满足两个签名，相等比较不能保证恒假 | 无诊断，擦除后输出 true。内部 STR-04 同时观测到接纳共同函数与交集判空 |
 | [OBJ-02](04-objects.md) | [readonly_write](../../test/cases/conformance/objects/readonly_write.thlua)、[alias_write](../../test/cases/conformance/objects/alias_write.thlua) | 两种写入均在字段赋值处报只读错误 | 均零诊断。别名写入可破坏原记录的整数约束 |
 | [OBJ-04](04-objects.md) | [index_first](../../test/cases/conformance/objects/index_first.thlua) | 必填键类型冲突，比较恒假，与构造先后无关 | 先建宽索引时报告不可表示交叠，[交换构造顺序](../../test/cases/conformance/objects/field_first.thlua)后通过 |
 | [FN-04](05-functions.md) | [forward_wrong_pack](../../test/cases/conformance/functions/forward_wrong_pack.thlua)、[return_nil](../../test/cases/conformance/functions/return_nil.thlua) | 拒绝字符串包传给整数包，拒绝显式 nil 作为整型返回包成员 | 均零诊断。两处约束分别发生在调用和返回 |
 | [FN-05](05-functions.md) | [overlap_tags](../../test/cases/conformance/functions/overlap_tags.thlua) | 返回分支首项存在交叠，声明应被拒绝 | 零诊断。首项完全相同时[已有错误](../../test/cases/conformance/functions/identical_tags.thlua) |
+
+## 跨章性质复核
+
+[性质索引](operations/10-algebraic-laws.md)中的 SRC-01、SRC-02、STR-04 分别复核稀疏联合扩大、宽索引构造顺序和函数共同值。这三个检查与表中的语言反例有关联，严格模式分别报告语言与性质失败。合计 16 个失败项不代表 16 个独立缺陷。输入与实测记录分别见[语言差异](../../test/baselines/gaps.json)和[性质差异](../../test/properties/gaps.json)。
 
 ## 复核与修复顺序
 

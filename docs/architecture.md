@@ -125,7 +125,9 @@ Rust 负责 Content-Length 帧、JSON-RPC 分发和 shutdown/exit 生命周期�
 | 打包后缺模块、桥接行为不一致 | `rust/build.rs`、`runtime.rs`、`host.rs` |
 | LSP 挂起、消息损坏、文档诊断不更新 | `rust/lsp.rs`，再看 `FileState`、`ApiProvider` |
 
-统一入口 `python test.py` 运行 Cargo 单元测试、构建和 Python 套件。`--release` 验证发布版本。`--spec-strict` 以[前五章类型规范](type-spec/README.md)的目标判定已知差异。语言输入、阶段和诊断见[用例清单](../test/cases/manifest.json)，[测试指南](../test/README.md)说明运行报告和迁移映射。`thlua/TestCase.thlua` 保留单文件兼容入口，按级别识别行尾标记。正式套件还核对文件、行列、重复次数和完整消息。[内部类型测试](../test/internal/test_type_algebra.py)与 `goal/run.py` 共用 21 个探针。Python 侧只使用标准库。
+[类型运算约定](type-spec/operations/00-foundations.md)从八个问题区分类型身份、包含、可赋值性和其他运算。[性质测试](../test/properties/README.md)通过隔离的检查器、独立有限模型和程序诊断对照这些约定。
+
+统一入口 `python test.py` 运行 Cargo 单元测试、构建和 Python 套件。`--release` 验证发布版本。`--spec-strict` 以[前五章类型规范](type-spec/README.md)和运算约定的目标判定已知差异。语言输入、阶段和诊断见[用例清单](../test/cases/manifest.json)，[测试指南](../test/README.md)说明运行报告和迁移映射。`thlua/TestCase.thlua` 保留单文件兼容入口，按级别识别行尾标记。正式套件还核对文件、行列、重复次数和完整消息。[内部类型测试](../test/internal/test_type_algebra.py)与 `goal/run.py` 共用 21 个探针。Python 侧只使用标准库。
 
 ## 8. 尚需按任务继续核实的部分
 

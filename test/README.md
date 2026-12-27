@@ -8,6 +8,8 @@ python test.py --release
 python test.py --spec-strict
 python test.py --release --spec-strict
 python test.py --list
+python test.py --properties
+python test.py --no-build --properties --filter Overlap
 python test.py --no-build --filter types_optional
 python test.py --no-build --spec-strict --filter OBJ-02
 python test.py --binary target/release/thlua.exe --filter G20
@@ -18,6 +20,8 @@ python test/rust_cli.py
 默认先执行 `cargo test --locked` 与 `cargo build --locked`，再运行 Python 测试。`--release` 同时作用于 Cargo 测试和构建。`--list` 不构建也不运行。`--binary` 和 `--no-build` 跳过 Cargo，修改嵌入源码后须重新构建。Linux/macOS 可用 `python3`，二进制名去掉 `.exe`。
 
 `--filter` 区分大小写，按测试 ID、规则号、用例名、探针号或旧名的子串筛选。例如 `--filter ALG-` 运行第三章，`--filter types_optional` 仍运行 7 项。没有命中会报错。严格模式必须包含至少一项规范检查。`goal/run.py --strict` 保留[探针入口](../goal/README.md)原义，类型规范严格模式用 `test.py --spec-strict`。
+
+性质检查的单独入口是 `--properties`，也随全套运行。按章节规则筛选时会同时运行关联的性质。严格筛选允许仅有性质检查。见[性质测试指南](properties/README.md)中的生成预算、重放命令与差异处理。
 
 ## 怎样读结果
 
@@ -39,18 +43,19 @@ python test/rust_cli.py
 
 | 位置 | 数量 | 职责 |
 | --- | ---: | --- |
-| [cases/conformance](cases/conformance/) | 76 | 五章规范的正反例、边界及多种构造顺序 |
+| [cases/conformance](cases/conformance/) | 80 | 五章规范的正反例、边界及多种构造顺序 |
 | [cases/regression](cases/regression/) | 49 | 34 个旧综合场景、12 个待后续章节细化的场景和 3 个从档案提取的场景 |
 | [cases/syntax](cases/syntax/)、[cases/invalid](cases/invalid/) | 35、31 | Lua 语法、控制流、编码边界、提示语法和非法输入 |
 | [cases/hints](cases/hints/) | 14 | 两种空间、提示擦除、模板、显式泛型与运行行为 |
 | [cases/projects](cases/projects/) | 7 | 多文件、声明解析、模块依赖、缺失与循环 |
+| [properties](properties/README.md) | 12 组与 20 项自测 | 八种运算、独立参考模型、确定性枚举、生成、回放和缩减 |
 | [internal](internal/) | 21 | 真实类型管理器、集合与关系、调度和缓存契约 |
 | [integration](integration/) | 11 | CLI、宿主、历史入口、真实 stdio LSP 与可重复的编辑次序 |
 | [harness](harness/) | 19 | 测试器自测、规则追溯、旧阶段及文件边界 |
 | [rust/lsp.rs](../rust/lsp.rs) | 4 | Rust 协议帧解析，单独由 Cargo 运行 |
 | [archive](archive/) | 11 份材料 | 未登记的原始实验和历史记录，不自动执行 |
 
-[清单](cases/manifest.json)的 212 个语言输入展开为 212 个编译、151 个检查和 74 个运行步骤，共 437 项。加上内部、集成和框架自测，统一入口共运行 488 项 Python 测试。[迁移对照](MIGRATION.md)列出旧套件的去向。第三方测试和本地草稿不参与。
+[清单](cases/manifest.json)的 216 个语言输入展开为 216 个编译、155 个检查和 75 个运行步骤，共 446 项。加上性质、内部、集成和框架自测，统一入口共运行 529 项 Python 测试。[迁移对照](MIGRATION.md)列出旧套件的去向。第三方测试和本地草稿不参与。
 
 ## 添加或审阅一条测试
 

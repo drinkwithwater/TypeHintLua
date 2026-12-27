@@ -1,0 +1,187 @@
+"""Property registration, repeatable sample selection, and dual-mode unittest cases."""
+from functools import lru_cache
+import hashlib
+import random
+import unittest
+
+from harness.catalog import ROOT, read_json
+from harness.language import must_fail
+from . import contexts, finite, sources, structures
+from .host import HERE, binary
+from .replay import canonical, load_record, observe, save, shrink, validate_failures
+
+ADAPTERS = {"FIN": finite, "STR": structures, "CTX": contexts, "SRC": sources}
+GENERATED = {"FIN-03", "STR-03"}
+OPERATIONS = {"Identity", "Equivalent", "Subtype", "Assignable", "Union",
+              "Intersection", "Overlap", "Narrow"}
+VERSION = 1
+DEFERRED = (
+    "递归类型与泛型实例的完整等价、包含和终止条件",
+    "未定型值的推导及其对赋值和缓存的影响",
+    "任意不可比函数签名的精确交集及其可表示性",
+    "跨分支合并、别名写入和副作用后的控制流收窄",
+)
+
+
+def adapter_for(code):
+    return ADAPTERS[code.split("-")[0]]
+
+
+def registry():
+    catalog = read_json(HERE / "catalog.json")
+    gaps = read_json(HERE / "gaps.json")
+    fixed = {k: v for module in ADAPTERS.values() for k, v in module.fixed().items()}
+    if set(catalog) != set(fixed) | GENERATED or not set(gaps) <= set(fixed):
+        raise ValueError("property registry does not match fixed and generated inputs")
+    for code, item in catalog.items():
+        if (set(item) != {"title", "operations", "rules", "probes", "domain", "law", "shrink"}
+                or not all(item.values()) or not set(item["operations"]) <= OPERATIONS
+                or item["shrink"] not in ("single", "group")):
+            raise ValueError(f"{code}: invalid property registration")
+    for code, gap in gaps.items():
+        if (set(gap) != {"reason", "instance", "observed"} or not gap["reason"].strip()
+                or not gap["observed"] or canonical(gap["instance"]) != canonical(fixed[code])):
+            raise ValueError(f"{code}: unexplained gap or changed input")
+        validate_failures(gap["observed"])
+    return catalog, fixed, gaps
+
+
+def classify(instance, failures, gap):
+    reviewed = gap and canonical(instance) == canonical(gap["instance"])
+    if not failures:
+        return "RESOLVED" if reviewed else "PASS"
+    if reviewed and canonical(failures) == canonical(gap["observed"]):
+        return "KNOWN_GAP"
+    return "REGRESSION"
+
+
+@lru_cache(maxsize=2)
+def binary_digest(path):
+    # Identify the embedded implementation even for --binary outside this checkout.
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def report_record(code, instance, generation, result):
+    return {"version": VERSION, "property": code, "instance": instance, "generation": generation,
+            "binary_sha256": binary_digest(binary()), "result": result}
+
+
+def save_reductions(code, instance, record, original_path, budget):
+    reduced = shrink(code, adapter_for(code), instance, record["result"], budget)
+    for item in reduced["reductions"]:
+        child = report_record(code, item.pop("instance"), record["generation"], item.pop("result"))
+        child.update(parent=original_path.name, assertion=item["assertion"])
+        item["replay"] = save(child).relative_to(ROOT).as_posix()
+    return reduced
+
+
+class PropertyCase(unittest.TestCase):
+    phase = "check"
+
+    def __init__(self, code, entry, instance, generation, known, strict, budget, replay=None):
+        super().__init__("runTest")
+        self.property_id = code
+        self.entry, self.instance, self.generation = entry, instance, generation
+        self.known, self.strict, self.budget, self.replay = known, strict, budget, replay
+        self.observation = {"property": code, "phase": "check", "status": "ERROR",
+                            "operations": entry["operations"], "rules": entry["rules"]}
+
+    def id(self):
+        return "property." + self.property_id
+
+    def __str__(self):
+        return self.id()
+
+    def shortDescription(self):
+        return self.entry["title"]
+
+    def runTest(self):
+        code, instance = self.property_id, self.instance
+        row = self.observation
+        if code == "FIN-01":
+            row["enumeration"] = finite.enumeration(instance)
+        elif "samples" in instance:
+            row["samples"] = len(instance["samples"])
+        try:
+            result = observe(code, adapter_for(code), instance)
+        except Exception as error:
+            if binary().is_file():
+                record = report_record(code, instance, self.generation, {"error": str(error)})
+                row["replay"] = save(record).relative_to(ROOT).as_posix()
+            raise
+        record = report_record(code, instance, self.generation, result)
+        path = save(record)
+        row.update(result, replay=path.relative_to(ROOT).as_posix(), generation=self.generation)
+        failures = result["failures"]
+        status = classify(instance, failures, self.known)
+        if self.known and status in {"KNOWN_GAP", "RESOLVED"}:
+            row["reason"] = self.known["reason"]
+        if self.replay is not None and "result" in self.replay:
+            row["reproduced"] = canonical(self.replay["result"]) == canonical(result)
+            if not row["reproduced"]:
+                if status != "RESOLVED":
+                    status = "REGRESSION"
+                row["reason"] = "Replay differs from the saved observation. Review the original counterexample."
+                row["previous"] = self.replay["result"]
+        if self.budget and failures and row.get("reproduced", True):
+            row["shrink"] = save_reductions(code, instance, record, path, self.budget)
+        row["status"] = status
+        if must_fail(status, self.strict):
+            self.fail(f"{status}: {code}, {len(failures)} failing assertions. See {path}")
+
+
+def add_options(parser):
+    group = parser.add_argument_group("type properties")
+    group.add_argument("--properties", action="store_true", help="run only registered type properties")
+    group.add_argument("--generate", type=int, metavar="N", help="only generated properties, N samples each (1-120)")
+    group.add_argument("--seed", type=int, help="only generated properties, with this seed")
+    group.add_argument("--depth", type=int, help="generation depth (1-4)")
+    group.add_argument("--width", type=int, help="generation width (1-4)")
+    group.add_argument("--replay", metavar="FILE", help="run the concrete instance in a saved JSON record")
+    group.add_argument("--shrink", action="store_true", help="shrink failing property assertions after replay")
+    group.add_argument("--shrink-budget", type=int, metavar="N", help="maximum trials per property (1-500)")
+
+
+def configure(args, parser):
+    args.generated_only = any(x is not None for x in (args.generate, args.seed, args.depth, args.width))
+    if args.generated_only and args.replay is not None:
+        parser.error("replay uses stored inputs and cannot accept generation options")
+    if args.shrink_budget is not None and not args.shrink:
+        parser.error("--shrink-budget requires --shrink")
+    for name, default, bound in (("generate", 12, 120), ("depth", 3, 4), ("width", 3, 4),
+                                 ("shrink_budget", 32, 500)):
+        value = getattr(args, name)
+        if value is None:
+            setattr(args, name, default)
+        elif not 1 <= value <= bound:
+            parser.error(f"--{name.replace('_', '-')} must be between 1 and {bound}")
+    if args.seed is None:
+        args.seed = 1729
+    args.properties |= args.generated_only or args.shrink or args.replay is not None
+
+
+def examples(args):
+    catalog, fixed, gaps = registry()
+    replay = load_record(args.replay, catalog) if args.replay is not None else None
+    for code, entry in catalog.items():
+        if (replay and code != replay["property"]) or (args.generated_only and code not in GENERATED):
+            continue
+        adapter = adapter_for(code)
+        generation = None
+        if replay:
+            instance = replay["instance"]
+            generation = replay.get("generation")
+            if generation and (code not in GENERATED or not isinstance(instance.get("samples"), list)
+                               or len(instance["samples"]) > generation["count"]):
+                raise ValueError(f"{code}: inconsistent generator metadata")
+        elif code in GENERATED:
+            generation = dict(version=VERSION, seed=args.seed, count=args.generate,
+                              depth=args.depth, width=args.width)
+            instance = adapter.generate(random.Random(args.seed), args.generate, args.depth, args.width)
+            if len(instance["samples"]) != args.generate:
+                raise ValueError(f"{code}: generator dropped samples")
+        else:
+            instance = fixed[code]
+        adapter.validate(code, instance)
+        yield PropertyCase(code, entry, instance, generation, gaps.get(code), args.spec_strict,
+                           args.shrink_budget if args.shrink else 0, replay)

@@ -1,0 +1,76 @@
+# 类型运算性质测试
+
+先查[八种运算的定义](../../docs/type-spec/operations/00-foundations.md)，再用[性质索引](../../docs/type-spec/operations/10-algebraic-laws.md)确定适用条件和反例。[登记表](catalog.json)把每组检查关联到运算名、前五章规则、探针、断言范围和缩减方式。一个组可以对照多条规则。
+
+## 从一个反例开始
+
+在仓库根目录运行。首次运行用默认构建。后面的 `--no-build` 假设已有对应的可执行文件。
+
+```sh
+python test.py --properties --filter STR-04
+python test.py --no-build --spec-strict --filter function_witness
+python test.py --no-build --list --properties
+python test.py --no-build --properties --filter Overlap
+python test.py --no-build --filter OBJ-04
+python test.py --no-build --filter properties.test_
+```
+
+第一条命令核对同一个函数能否同时满足两个互不包含的签名。当前两个签名都接纳它，检查器却把交集判空，回归模式会列出 `KNOWN_GAP`。第二条命令运行[对应程序](../cases/conformance/algebra/function_witness.thlua)，类型检查应在严格模式失败，运行仍会打印 `true`。二者能定位到同一问题。
+
+`--properties` 只运行登记的 12 组性质。省略时全套还包含测试器自测、原语言场景、内部探针和集成测试。`--filter` 对编号、运算名、规则号等做区分大小写的子串匹配。按规则筛选时可同时选中语言用例和多个性质。空选集报错。原有 G01–G21 也可用 `python goal/run.py --strict` 独立运行。
+
+## 验证依据与边界
+
+| 组 | 预期从哪里来 | 观察什么 |
+| --- | --- | --- |
+| FIN-01 至 03 | [带标签集合及宽类型表](finite.py) | [真实类型对象](finite.lua)的成员、身份、包含、交叠、联合、交集与真假投影，及闭合表上的代数性质 |
+| STR-01 至 04 | [字段、参数与返回元组的要求](structures.py)和可构造的共同值 | [结构查询](structures.lua)的方向、对象复用、创建顺序、关系发布前后及再次查询 |
+| CTX-01 至 03 | [已登记源程序和 G10](contexts.py) | 写入权限、显式转换、条件分支、同一次调用的关联返回、等待和重试 |
+| SRC-01 与 02 | [受限的程序构造规则](sources.py) | 非成员写入的漏报、只改变创建顺序时的诊断差异 |
+
+[宿主](host.py)在临时目录执行仓库内的观测脚本，或者检查一份独立程序。内部查询使用被测版本实际创建的类型管理器。结构对照固定左右对象的含义，在新会话里分别改变创建顺序和首次查询方向，保留反向与重复查询。不可将跨会话编号相等当成对象相同。
+
+FIN-01 的六个标签包含整数 1、浮点 1.0、False 和 Nil。模型先独立计算期望，再组合实测的闭合运算表。若表项有误，依赖它的后续性质会标为 `blocked`。报告中的 `checks` 和 `planned` 统计断言，一次成组对照可以包含多个值。只有满足传递律前提的组合才计入该性质。有限枚举不保证无限值域、任意函数交集、递归类型或跨语句副作用也成立。报告另列 `deferred`，这些范围不计入通过数。
+
+## 生成与回放
+
+```sh
+python test.py --release --generate 120 --seed 527 --depth 4 --width 4 --spec-strict
+python test.py --no-build --release --seed 527 --filter STR-03
+```
+
+日常运行用种子 1729，FIN-03 与 STR-03 各生成 12 对样本，深度和宽度均为 3。指定任一生成参数会只选生成组。每组样本数允许 1 至 120，深度与宽度允许 1 至 4。首次排查可只改变一个维度。一次内部观测的进程超时为 60 秒，一份源码检查为 30 秒。无有效样本、输出缺失、超时和异常都不能通过。
+
+每次命令会覆盖同模式的 `target/test-results/regression.{json,md}` 或 `spec-strict.{json,md}`。终端和报告同时给出 `target/test-results/properties/` 下的回放文件。文件名包含内容摘要，原例和缩减结果分别保存。记录包括格式版本、性质编号、具体输入、被测二进制摘要和观测，生成组另有生成器版本、种子、规模和样本序号。需要长期保留的记录应在清理 `target/` 前另存。
+
+将下面的 `FILE` 换成终端或报告中列出的 JSON 文件路径，也可直接复制报告中非通过项的命令。
+
+```sh
+python test.py --no-build --replay FILE
+python test.py --no-build --replay FILE --spec-strict
+python test.py --no-build --replay FILE --shrink --shrink-budget 64
+```
+
+回放读取实际输入，无需再次生成，不接受生成参数。用 `--release` 或 `--binary` 选择被测版本。文件中的数据不能指定宿主命令、脚本或放行规则。CTX 组源程序快照必须匹配仓库登记的输入，SRC 组由受限字段重建程序。回放对照已有观测时，`reproduced` 表示是否精确重现。即使重现成功，仍按本次选择的模式判定。观测发生变化时保留 `previous`，不对变化后的失败继续缩减。
+
+## 分别缩减与成组缩减
+
+```sh
+python test.py --no-build --properties --filter SRC- --shrink
+python test.py --no-build --properties --filter SRC-01 --shrink --shrink-budget 1
+```
+
+[缩减器](replay.py)首先重新运行原例。每个候选必须更小、合法且保持目标断言的失败。每次变动都重新求预期，最终接受的缩减结果会脱离候选缓存复跑。
+
+- **独立断言**　SRC-01 的 `number` 和 `string` 各自从完整原例开始。删去前一条写入后允许后续断言行号移动。原始、缩减后的整例诊断各自保留准确行列、级别、消息及重复次数。删去 False 导致内部错误的候选会被拒绝。
+- **关联断言**　SRC-02 的 `creation-order` 同步删去两边的 `spare` 字段，保留相反的创建顺序、相同查询及两边的诊断。STR 的会话序列不能拆掉预热步骤。STR-04 必须保留共同函数和双向判断。
+
+`--shrink` 默认每组最多尝试 32 个新候选，`--shrink-budget` 可设为 1 至 500。同组断言共用预算。查看报告中的 `shrink.reductions`、`attempts`、`unprocessed` 及每项的 `stop` 和 `replay`。子记录的 `parent` 和 `assertion` 指回原例和目标。`budget-exhausted` 表示可以增加预算继续排查，`no-smaller-candidate` 只表示当前规则未找到更小的候选。两者都不保证全局最小。
+
+## 如何固化一个新反例
+
+1. 用原例和缩减后的记录各自回放，检查失败是否稳定。对照适用前提、完整诊断和查询历史。超时或宿主异常应按 `ERROR` 排查。
+2. 若能用普通程序表达，将用例放入 [cases](../cases/)，同步 [manifest.json](../cases/manifest.json) 和规范依据。沿用旧场景时保留原有的行内诊断标记。可执行的反例同时检查擦除后的运行结果。
+3. 为性质提供独立预期和固定输入。若新增编号，同步 [catalog.json](catalog.json)、[性质索引](../../docs/type-spec/operations/10-algebraic-laws.md)、[适配器登记](suite.py)及测试器自测。保持断言编号稳定，先检查完整输入，再按依赖关系选择缩减单位。
+4. 经人工复核后才能把当前实现的差异和原因登记到[性质差异表](gaps.json)或[语言差异表](../baselines/gaps.json)。保留规范目标。不能按种子、规则号或相似消息放行。新生成的反例和改变过输入的缩减结果仍会报 `REGRESSION`。
+5. 重跑回归与严格模式。回归只放行完整匹配的 `KNOWN_GAP`。严格模式要求达到目标。已登记的差异消失时报告 `RESOLVED`，回归失败以提示审查并清理过期记录。其余结果和完整命令见[测试指南](../README.md)。

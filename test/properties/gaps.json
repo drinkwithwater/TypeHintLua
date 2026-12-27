@@ -1,0 +1,66 @@
+{
+  "STR-04": {
+    "reason": "A 和 B 都接受 C，直接相交与交叠判断却在两个方向都返回空。源码对照 function_witness.thlua 确认可用同一函数满足两者。",
+    "instance": {
+      "plan": "function-overlap",
+      "create": ["A", "B", "C"],
+      "query": ["AB", "BA"],
+      "A": {"kind": "Fn", "params": ["Integer"], "returns": ["Integer"]},
+      "B": {"kind": "Fn", "params": ["Number"], "returns": ["Number"]},
+      "C": {"kind": "Fn", "params": ["Number"], "returns": ["Integer"]}
+    },
+    "observed": [{
+      "id": "common-witness",
+      "expected": {
+        "AB": {"contains": false, "acceptsC": true, "overlap": true, "nonempty": true},
+        "BA": {"contains": false, "acceptsC": true, "overlap": true, "nonempty": true}
+      },
+      "actual": {
+        "AB": {"contains": false, "acceptsC": true, "overlap": false, "nonempty": false},
+        "BA": {"contains": false, "acceptsC": true, "overlap": false, "nonempty": false}
+      }
+    }]
+  },
+  "SRC-01": {
+    "reason": "ALG-02 加入 False 后，数值和字符串单值被扩大，漏报两个非成员。",
+    "instance": {
+      "plan": "membership",
+      "members": ["True", "Literal(1)", "Literal(\"x\")", "Interface {}", "AnyFunction", "Thread", "LightUserdata", "False"],
+      "assertions": ["number", "string"]
+    },
+    "observed": [
+      {
+        "id": "number",
+        "expected": [{"file": "main.thlua", "line": 2, "column": 7, "severity": 1, "message": "type not match"}],
+        "actual": []
+      },
+      {
+        "id": "string",
+        "expected": [{"file": "main.thlua", "line": 3, "column": 7, "severity": 1, "message": "type not match"}],
+        "actual": []
+      }
+    ]
+  },
+  "SRC-02": {
+    "reason": "OBJ-04 只交换接口创建顺序，先建宽索引会误报交集不可表示。spare 字段用于检验成对缩减。",
+    "instance": {
+      "plan": "creation",
+      "orders": [["index", "named"], ["named", "index"]],
+      "query": ["index", "named"],
+      "fields": ["x", "spare"]
+    },
+    "observed": [
+      {
+        "id": "creation-order",
+        "expected": [[], []],
+        "actual": [
+          [{
+            "column": 23, "file": "main.thlua", "line": 3, "severity": 1,
+            "message": "embedded/thlua/type/TypeManager.thlua:343: unexpected intersect: non-representable overlap"
+          }],
+          []
+        ]
+      }
+    ]
+  }
+}
