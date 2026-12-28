@@ -6,18 +6,19 @@ import unittest
 
 from harness.catalog import ROOT, read_json
 from harness.language import must_fail
-from . import contexts, finite, sources, structures, tuples
+from . import contexts, finite, graphs, sources, structures, tuples
 from .host import HERE, binary
 from .replay import canonical, load_record, observe, save, shrink, validate_failures
 
-ADAPTERS = {"FIN": finite, "STR": structures, "CTX": contexts, "SRC": sources, "TUP": tuples}
-GENERATED = {"FIN-03", "STR-03", "TUP-06"}
+ADAPTERS = {"FIN": finite, "STR": structures, "CTX": contexts, "SRC": sources,
+            "TUP": tuples, "GRAPH": graphs}
+GENERATED = {"FIN-03", "STR-03", "TUP-06", "GRAPH-07"}
 OPERATIONS = {"Identity", "Equivalent", "Subtype", "Assignable", "Union",
               "Intersection", "Overlap", "Narrow", "TupleEquivalent", "TupleSubtype",
               "TupleUnion", "TupleIntersection", "TupleOverlap"}
 VERSION = 1
 DEFERRED = (
-    "递归类型与泛型实例的完整等价、包含和终止条件",
+    "具名字段图以外的一般递归、泛型实例增长和跨环境的失效条件",
     "未定型值的推导及其对赋值和缓存的影响",
     "任意不可比函数签名的精确交集及其可表示性",
     "跨分支合并、别名写入和副作用后的控制流收窄",
@@ -108,9 +109,10 @@ class PropertyCase(unittest.TestCase):
         elif "samples" in instance:
             row["samples"] = len(instance["samples"])
         try:
-            if code.startswith("TUP-"):
-                row["evidence"] = tuples.reference_report(instance)
-            result = observe(code, adapter_for(code), instance)
+            adapter = adapter_for(code)
+            if hasattr(adapter, "reference_report"):
+                row["evidence"] = adapter.reference_report(instance)
+            result = observe(code, adapter, instance)
         except Exception as error:
             if binary().is_file():
                 record = report_record(code, instance, self.generation, {"error": str(error)}, self.replay)
@@ -194,6 +196,9 @@ def check_batch(code, instance, generation, reduced):
                 check_size(child, depth + 1)
 
     for s in samples:
+        if code == "GRAPH-07":
+            graphs.check_bounds(s, generation["depth"], generation["width"])
+            continue
         if code == "TUP-06":
             if not tuples.valid_width(s, generation["depth"], generation["width"]):
                 raise ValueError(f"{code}: sample exceeds declared generator bounds")

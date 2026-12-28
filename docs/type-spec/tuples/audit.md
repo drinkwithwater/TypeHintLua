@@ -1,5 +1,7 @@
 # 元组规则迁移与验证记录
 
+下列统计保留 T8 验收时的结果。第 06 章已把递归元素放入完整返回分支，见[组合规则](../recursive/03-composition.md)及[后续验收](../recursive/audit.md)。
+
 目标见[元组规范](README.md)，实现差异的精确位置与消息分别见[语言记录](../../../test/baselines/gaps.json)和[性质记录](../../../test/properties/gaps.json)。本次未修改类型实现或标准库。统计按测试 ID 计，同一个缺陷可以影响多个 ID。
 
 ## T1　迁移依据

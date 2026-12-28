@@ -183,6 +183,62 @@
     "reason": "短分支经过双变量接收再返回，多出的第二项 nil 未被拒绝。直接转发对照保留原始数量。",
     "observed": []
   },
+  "conformance/recursive/independent_after": {
+    "reason": "直接递归联合的构造错误使后面的独立赋值漏报。只交换两行的位置，两条诊断均会出现。",
+    "observed": [
+      {
+        "file": "main.thlua",
+        "line": 1,
+        "column": 1,
+        "severity": 1,
+        "message": "recursive build type"
+      }
+    ]
+  },
+  "conformance/recursive/short_witness": {
+    "reason": "同一张短链可传给两个形参，实际比较为真。检查器却因无法构造精确交集而在声明处报错。",
+    "observed": [
+      {
+        "file": "main.thlua",
+        "line": 6,
+        "column": 21,
+        "severity": 1,
+        "message": "embedded/thlua/type/TypeManager.thlua:343: unexpected intersect: non-representable overlap"
+      }
+    ]
+  },
+  "conformance/recursive/readonly_write": {
+    "reason": "允许把可写整数记录当作只读数值接口读取，仍应拒绝通过该视图写入小数。检查器漏报，原有整数别名随后读出浮点数。",
+    "observed": []
+  },
+  "conformance/recursive/same_head": {
+    "reason": "不同长度的两个分支首项均为整数，检查器在签名构造处要求首项独立。后续递归元素的静态比较受阻，擦除运行仍能区分两种长度。",
+    "observed": [
+      {
+        "file": "main.thlua",
+        "line": 8,
+        "column": 1,
+        "severity": 1,
+        "message": "return tuples' first type must be independent"
+      }
+    ]
+  },
+  "conformance/recursive/nullable_tail": {
+    "reason": "固定两项的返回体把缺位按 nil 接纳。执行结果显示短分支只返回一项，显式带 nil 的对照返回两项。",
+    "observed": []
+  },
+  "conformance/recursive/split_coverage": {
+    "reason": "两个目标分支共同覆盖源的布尔首项，且递归尾项完全相同。检查器要求单一目标分支覆盖整个源。",
+    "observed": [
+      {
+        "file": "main.thlua",
+        "line": 5,
+        "column": 8,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ]
+  },
   "conformance/basic/numeric_equality": {
     "reason": "单值的类型身份不同，Lua 数值比较却为真。当前检查器拒绝把 1 == 1.0 赋给 True。",
     "observed": [

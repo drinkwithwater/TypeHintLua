@@ -1,0 +1,15 @@
+(@do
+	let.A = Interface {value=Integer, next=OrNil(let.A)}
+	let.B0 = Interface {value=Integer, next=OrNil(let.B1)}
+	let.B1 = Interface {value=Integer, next=OrNil(let.B0)}
+end)
+const function adapt(source:Fn(Boolean):Ret(True, A):Ret(False, String))
+	const target:Fn(Boolean):Ret(True, B0):Ret(False, String) = source
+	const ok, payload = target(true)
+	if ok then print(payload.next!.value) end
+	print(target(false))
+end
+adapt(function(found)
+	if found then return true, {value=1, next={value=2}} end
+	return false, "missing"
+end)

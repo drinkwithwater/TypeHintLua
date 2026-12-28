@@ -11,6 +11,7 @@ CHAPTERS = {
     "03-algebra": "ALG",
     "04-objects": "OBJ",
     "05-functions": "FN",
+    "06-recursive": "REC",
 }
 
 

@@ -70,6 +70,11 @@ def load_record(path, registry):
                 if (tuples.expected_count(record["instance"]) != result["planned"]
                         or not tuples.can_block(record["instance"], result["checks"], result["failures"])):
                     raise ValueError("unjustified missing tuple observations")
+            if code.startswith("GRAPH-"):
+                from . import graphs
+                graphs.validate(code, record["instance"])
+                if graphs.expected_count(record["instance"]) != result["planned"]:
+                    raise ValueError("recorded count does not match the graph queries")
             check_failure_count(code, result["checks"], result["failures"])
     # Only the property ID and data drive the replay. Never load a command,
     # module, binary, expected failure or allowance from the record.
@@ -126,11 +131,11 @@ def signature(code, failure):
 
 
 def reduction_units(code, failures):
-    """Retain the entire failure pattern of a correlated tuple sample."""
+    """Keep every failed direction, operation and session of a correlated sample."""
     units = {}
     for failure in failures:
         key = failure["id"]
-        if code in {"TUP-03", "TUP-04", "TUP-06"}:
+        if code in {"TUP-03", "TUP-04", "TUP-06", "GRAPH-03", "GRAPH-04", "GRAPH-06", "GRAPH-07"}:
             # A warm-only failure must not shrink to a failure in both runs.
             key = key.split("/", 1)[0]
         units.setdefault(key, []).append(signature(code, failure))

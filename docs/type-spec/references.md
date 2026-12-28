@@ -13,6 +13,9 @@
 | 04 | `intersection/intersectionWithIndexSignatures.ts` | 具体字段与宽键域的约束能否同时满足 | 适配。必须区分允许缺键和必须出现的字段 |
 | 05 | `typeRelationships/assignmentCompatibility/assignmentCompatWithCallSignaturesWithRestParameters.ts` | 单独改变必填参数、可选参数和尾部 | 适配。Lua 缺参得到 nil，返回值会按位置调整 |
 | 05 | `typeRelationships/assignmentCompatibility/assignmentCompatWithCallSignatures.ts` | 返回值约束是否可忽略 | 适配。不能套用 JS 的 void 约定，按声明的 Ret 分支检查 |
+| 06 | `typeAliases/circularTypeAliasForUnionWithInterface.ts` | 递归别名通过什么位置引用自身 | REC-01、02 对照可延后的字段和必须立即展开的联合，另测混合环 |
+| 06 | `typeRelationships/recursiveTypes/recursiveTypeReferences1.ts` | 一至多层包装后能否双向赋值 | REC-03 用只读链改变环长，再只改第二层载荷。REC-05 单测写权限 |
+| 06 | [recursiveTypeComparison.ts](https://github.com/microsoft/TypeScript/blob/v4.9.5/tests/cases/compiler/recursiveTypeComparison.ts)、[deeplyNestedCheck.ts](https://github.com/microsoft/TypeScript/blob/v4.9.5/tests/cases/compiler/deeplyNestedCheck.ts) | 重复分支的比较成本和深处才暴露的字段错误 | GRAPH-06 用有限共享图和第 20 层的冲突对照，不移用泛型展开策略或时间阈值 |
 | 跨章 | 本语言特有 | 两种空间、提示擦除、多返回值关联、显式泛型实参 | 同时检查诊断、生成 Lua 与必要的运行行为 |
 
 ## 阅读与复核

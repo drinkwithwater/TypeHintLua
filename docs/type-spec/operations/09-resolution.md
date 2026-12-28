@@ -2,6 +2,8 @@
 
 **共同约定**　只在已获得本次结论所需的证据时回答查询。判断同一个对象的身份不需要展开它的字段，判断两个接口是否互相包含可能需要这些字段。某个引用已能回答第一个问题，仍可能无法回答第二个问题。
 
+递归关系在禁止等待、正常发布和生产任务异常退出时分别发生什么，见[第 06 章的查询与等待实验](../recursive/04-state.md)。
+
 ## 查询状态怎样变化
 
 用 [G10](../../../test/internal/probes/10_union_can_wait.lua) 的两个片段作对照。A、B 各为新建的 `Interface {x=Integer}` 和 `Interface {y=String}`。第一段解析联合 U，第二段重新创建未查询过的两个接口。后者不沿用第一段已经计算出的关系。
@@ -60,4 +62,4 @@
 
 **临时假设的范围**　[QueryContext](../../../thlua/type/QueryContext.thlua) 在当前调用路径上记录正在核对的命题。对同一包含方向的递归访问可暂取真，反向仍须检查。交叠允许交换方向，不能借用包含假设。回调正常返回或抛错后均撤销标记。[G18](../../../test/internal/probes/18_query_context_isolation.lua) 在内层抛错后用同一上下文重新发问，两个返回假的回调都不再被跳过。
 
-**最终关系的范围**　临时命中不能直接发布。[G11](../../../test/internal/probes/11_recursive_relation_guard.lua) 的两层环只改第二层字段，两个方向的包含都失败，独立的同形环仍等价。已完成的对象关系只限原管理器和稳定描述，跨会话出现相同编号也不能复用，见 [G13](../../../test/internal/probes/13_cross_manager_identity.lua)。这些观察没有证明构造任务本身异常中止后会回滚全部状态。哪些循环可求解、工作中断后能否沿用旧任务，留给[后续章节](boundaries.md)。更多实现细节见[现有类型运算说明](../../type-algebra.md)。
+**最终关系的范围**　临时命中不能直接发布。[G11](../../../test/internal/probes/11_recursive_relation_guard.lua) 的两层环只改第二层字段，两个方向的包含都失败，独立的同形环仍等价。已完成的对象关系只限原管理器和稳定描述，跨会话出现相同编号也不能复用，见 [G13](../../../test/internal/probes/13_cross_manager_identity.lua)。[声明依赖](../recursive/01-model.md)规定哪些回路可以延后解析。[GRAPH-05](../recursive/04-state.md)另测关系生产任务退出后仍有请求在等待。跨编辑中断后是否复用旧任务，留给[第 10 章](boundaries.md)。更多实现细节见[现有类型运算说明](../../type-algebra.md)。

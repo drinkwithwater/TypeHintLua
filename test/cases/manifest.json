@@ -1396,6 +1396,386 @@
     "origin": "types/unsafe_cast_erases"
   },
   {
+    "name": "conformance/recursive/forward_alias",
+    "source": "cases/conformance/recursive/forward_alias.thlua",
+    "description": "先引用后定义的别名与可空自引用接口保留同一字段要求",
+    "rule": "REC-01",
+    "diagnostics": [],
+    "stdout": "1\n"
+  },
+  {
+    "name": "conformance/recursive/shared_child",
+    "source": "cases/conformance/recursive/shared_child.thlua",
+    "description": "两个字段引用同一子类型，可接收共享的子对象或两个独立对象",
+    "rule": "REC-01",
+    "diagnostics": [],
+    "stdout": "4\t4\n3\t4\n"
+  },
+  {
+    "name": "conformance/recursive/unknown_name",
+    "source": "cases/conformance/recursive/unknown_name.thlua",
+    "description": "未发布的 let.Missing 引用不能当成可空字段的有效类型",
+    "rule": "REC-01",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 1,
+        "column": 1,
+        "severity": 1,
+        "message": "type not setted"
+      }
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "conformance/recursive/self_link",
+    "source": "cases/conformance/recursive/self_link.thlua",
+    "description": "可空的自身引用可由有终点的两节点链满足",
+    "rule": "REC-02",
+    "diagnostics": [],
+    "stdout": "1\t2\n"
+  },
+  {
+    "name": "conformance/recursive/mutual_link",
+    "source": "cases/conformance/recursive/mutual_link.thlua",
+    "description": "交替整数和字符串的互引用记录允许再次回到首种类型",
+    "rule": "REC-02",
+    "diagnostics": [],
+    "stdout": "1\ttea\t2\n"
+  },
+  {
+    "name": "conformance/recursive/alias_loop",
+    "source": "cases/conformance/recursive/alias_loop.thlua",
+    "description": "互为别名而没有字段约束的两个引用不能完成构造",
+    "rule": "REC-02",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 2,
+        "column": 1,
+        "severity": 1,
+        "message": "recursive build type"
+      }
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "name": "conformance/recursive/union_loop",
+    "source": "cases/conformance/recursive/union_loop.thlua",
+    "description": "联合的普通整数分支不能消除立即展开自己的依赖",
+    "rule": "REC-02",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 1,
+        "column": 1,
+        "severity": 1,
+        "message": "recursive build type"
+      }
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "name": "conformance/recursive/mixed_loop",
+    "source": "cases/conformance/recursive/mixed_loop.thlua",
+    "description": "字段环与纯展开环在同一组声明中时仍须拒绝后者",
+    "rule": "REC-02",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 3,
+        "column": 1,
+        "severity": 1,
+        "message": "recursive build type"
+      }
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "name": "conformance/recursive/independent_before",
+    "source": "cases/conformance/recursive/independent_before.thlua",
+    "description": "直接递归联合之前的独立赋值错误与构造错误分别报告",
+    "rule": "REC-02",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 1,
+        "column": 7,
+        "severity": 1,
+        "message": "type not match"
+      },
+      {
+        "file": "main.thlua",
+        "line": 2,
+        "column": 1,
+        "severity": 1,
+        "message": "recursive build type"
+      }
+    ],
+    "stdout": "tea\n"
+  },
+  {
+    "name": "conformance/recursive/independent_after",
+    "source": "cases/conformance/recursive/independent_after.thlua",
+    "description": "直接递归联合之后的独立赋值错误仍应报告",
+    "rule": "REC-02",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 1,
+        "column": 1,
+        "severity": 1,
+        "message": "recursive build type"
+      },
+      {
+        "file": "main.thlua",
+        "line": 2,
+        "column": 7,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ],
+    "stdout": "tea\n"
+  },
+  {
+    "name": "conformance/recursive/period_equivalent",
+    "source": "cases/conformance/recursive/period_equivalent.thlua",
+    "description": "相同字段约束的一环与二环可相互赋值",
+    "rule": "REC-03",
+    "diagnostics": [],
+    "stdout": "2\t4\n"
+  },
+  {
+    "name": "conformance/recursive/deep_conflict",
+    "source": "cases/conformance/recursive/deep_conflict.thlua",
+    "description": "两个周期的首层兼容，第二层载荷冲突使两个方向的包含都不成立",
+    "rule": "REC-03",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 7,
+        "column": 8,
+        "severity": 1,
+        "message": "type not match"
+      },
+      {
+        "file": "main.thlua",
+        "line": 8,
+        "column": 8,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ],
+    "stdout": "2\ttea\n"
+  },
+  {
+    "name": "conformance/recursive/readonly_direction",
+    "source": "cases/conformance/recursive/readonly_direction.thlua",
+    "description": "递归只读字段允许整数扩大到数值，反向可能读到小数",
+    "rule": "REC-03",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 5,
+        "column": 8,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ],
+    "stdout": "1\t1.5\n"
+  },
+  {
+    "name": "conformance/recursive/short_leaf",
+    "source": "cases/conformance/recursive/short_leaf.thlua",
+    "description": "带有显式 Nil 尾字段的同一个短链同时满足两种递归接口",
+    "rule": "REC-04",
+    "diagnostics": [],
+    "stdout": "1\t1\tnil\tnil\n"
+  },
+  {
+    "name": "conformance/recursive/short_witness",
+    "source": "cases/conformance/recursive/short_witness.thlua",
+    "description": "短链同时满足两个接口，比较它们可相等，无需构造完整交集",
+    "rule": "REC-04",
+    "diagnostics": [],
+    "stdout": "true\n"
+  },
+  {
+    "name": "conformance/recursive/required_cycle",
+    "source": "cases/conformance/recursive/required_cycle.thlua",
+    "description": "先检查运行值闭环，再用 @? 辅助构造可写类型并验证只读视图",
+    "rule": "REC-04",
+    "diagnostics": [],
+    "stdout": "true\t1\n"
+  },
+  {
+    "name": "conformance/recursive/missing_backedge",
+    "source": "cases/conformance/recursive/missing_backedge.thlua",
+    "description": "缺少必填回边的记录不满足递归接口",
+    "rule": "REC-04",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 4,
+        "column": 7,
+        "severity": 1,
+        "message": "type cast fail"
+      }
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "name": "conformance/recursive/required_conflict",
+    "source": "cases/conformance/recursive/required_conflict.thlua",
+    "description": "所有回边都必填时，两类链的次层载荷互斥，独立核对两个循环值后比较",
+    "rule": "REC-04",
+    "diagnostics": [],
+    "stdout": "false\n"
+  },
+  {
+    "name": "conformance/recursive/writable_alias",
+    "source": "cases/conformance/recursive/writable_alias.thlua",
+    "description": "递归可写整数记录不能作为允许写小数的记录传出",
+    "rule": "REC-05",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 5,
+        "column": 7,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ],
+    "stdout": "true\tfloat\n"
+  },
+  {
+    "name": "conformance/recursive/readonly_write",
+    "source": "cases/conformance/recursive/readonly_write.thlua",
+    "description": "只读递归视图不能写入小数，写入会改变整数别名的观察",
+    "rule": "REC-05",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 6,
+        "column": 1,
+        "severity": 1,
+        "message": "interface is readonly"
+      }
+    ],
+    "stdout": "true\tfloat\n"
+  },
+  {
+    "name": "conformance/recursive/nested_write",
+    "source": "cases/conformance/recursive/nested_write.thlua",
+    "description": "只读视图的 next 指向可写记录，允许更新所指记录的字段",
+    "rule": "REC-05",
+    "diagnostics": [],
+    "stdout": "2\n"
+  },
+  {
+    "name": "conformance/recursive/function_direction",
+    "source": "cases/conformance/recursive/function_direction.thlua",
+    "description": "已知函数可接受更宽的递归参数并返回更窄的递归结果",
+    "rule": "REC-05",
+    "diagnostics": [],
+    "stdout": "1\n"
+  },
+  {
+    "name": "conformance/recursive/function_parts",
+    "source": "cases/conformance/recursive/function_parts.thlua",
+    "description": "只放宽调用者的实参或只收紧结果承诺分别违反参数逆变和返回协变",
+    "rule": "REC-05",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 4,
+        "column": 8,
+        "severity": 1,
+        "message": "type not match"
+      },
+      {
+        "file": "main.thlua",
+        "line": 5,
+        "column": 8,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ],
+    "stdout": "2.0\t1.5\n"
+  },
+  {
+    "name": "conformance/recursive/receiver",
+    "source": "cases/conformance/recursive/receiver.thlua",
+    "description": "成员函数可接受递归对象自身作为接收者，返回整数满足数值约束",
+    "rule": "REC-05",
+    "diagnostics": [],
+    "stdout": "3\n"
+  },
+  {
+    "name": "conformance/recursive/same_head",
+    "source": "cases/conformance/recursive/same_head.thlua",
+    "description": "首项同为整数的两个分支分别返回一项或附带递归接口的两项",
+    "rule": "REC-06",
+    "diagnostics": [],
+    "stdout": "1\t2\t2\n"
+  },
+  {
+    "name": "conformance/recursive/distinct_tags",
+    "source": "cases/conformance/recursive/distinct_tags.thlua",
+    "description": "首项互斥时可把第二项由一环接口换成等价的二环接口",
+    "rule": "REC-06",
+    "diagnostics": [],
+    "stdout": "2\nfalse\tmissing\n"
+  },
+  {
+    "name": "conformance/recursive/payload_conflict",
+    "source": "cases/conformance/recursive/payload_conflict.thlua",
+    "description": "保留首项和另一分支，仅第二项中的递归字段冲突也须拒绝赋值",
+    "rule": "REC-06",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 7,
+        "column": 8,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ],
+    "stdout": "2\nfalse\tmissing\n"
+  },
+  {
+    "name": "conformance/recursive/nullable_tail",
+    "source": "cases/conformance/recursive/nullable_tail.thlua",
+    "description": "固定尾项为可空递归类型时，省略该项与显式给 nil 的数量不同",
+    "rule": "REC-06",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 5,
+        "column": 2,
+        "severity": 1,
+        "message": "return match failed"
+      }
+    ],
+    "stdout": "1\t2\n"
+  },
+  {
+    "name": "conformance/recursive/repeat_tail",
+    "source": "cases/conformance/recursive/repeat_tail.thlua",
+    "description": "同形递归元素的重复尾部可转发零个或多个结果",
+    "rule": "REC-06",
+    "diagnostics": [],
+    "stdout": "1\t3\n1\t2\n"
+  },
+  {
+    "name": "conformance/recursive/split_coverage",
+    "source": "cases/conformance/recursive/split_coverage.thlua",
+    "description": "两个布尔单值分支可共同覆盖有同一递归尾项的布尔分支",
+    "rule": "REC-06",
+    "diagnostics": [],
+    "stdout": "true\t1\n"
+  },
+  {
     "name": "regression/extensions/class_constructor",
     "source": "cases/regression/extensions/class_constructor.thlua",
     "description": "构造器和元表方法共享实例字段类型",

@@ -135,6 +135,14 @@ def report(result, strict, pattern):
                 evidence = row["evidence"]
                 size = evidence.get("samples", evidence.get("vectors"))
                 lines.append(f"{row['property']} 的实测来自{evidence['origin']}，共 {size} 个输入。")
+                if "candidatePairs" in evidence:
+                    lines.append(f"参考模型在两个方向共考察 {evidence['candidatePairs']} 个候选节点对，"
+                                 f"最多剔除 {evidence['maxRounds']} 轮。模型计算与检查器实测分别计数。")
+                if "finiteGraphs" in evidence:
+                    graphs = evidence["finiteGraphs"]
+                    lines.append(f"{graphs['graphs']} 张可达图中有 {graphs['inclusions']} 个有向包含对、"
+                                 f"{graphs['equivalentPairs']} 个等价对，"
+                                 f"{graphs['chains']} 组三元组满足传递前提。")
                 if "laws" in evidence:
                     laws = evidence["laws"]
                     lines.append(f"参考模型另查 {laws['triples']} 组三元组，其中 {laws['chains']} 组满足包含"
