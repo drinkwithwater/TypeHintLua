@@ -58,7 +58,9 @@ print(a.x + 1)
 | `Interface {x=Integer, y=OrNil(Integer)}` | 检查通过，擦除后为 3 | 声明允许读该键并处理缺失 |
 | 另取 `a:Dict(String, Integer)`，`b:Interface {[String]=Integer}` | 同样的写入和读取通过，擦除后为 3 | 宽索引覆盖 y，读取仍须考虑 nil |
 
-**待决，索引删除**　令 `a:Dict(String, Integer)` 初值为 `{x=1}`，执行 `a.x = nil`。当前通过，另一条引用读到 nil。[构造宽索引](../../thlua/type/TypeManager.thlua)时已向非单值键的字段类型加入 Nil，普通读写共用这一类型。若允许删除，须保证其他引用不再假设键存在。若把可写值限于声明的 Integer，现有这种删除写法会被拒绝。此处保留选择，接口本身的只读约束不变。
+**可写字典的删除**　对 `Dict(K, V)`，键必须符合 K，普通写入的值必须符合 V，写入 nil 表示删除。其他别名不能继续假设键存在。只读视图不提供删除权，必填字段也不能借宽索引删除。连续列表的长度保证另行讨论。
+
+令 `a:Dict(String, Integer)` 初值为 `{x=1}`，执行 `a.x = nil`。当前通过，另一条引用读到 nil。[构造宽索引](../../thlua/type/TypeManager.thlua)时已向非单值键的字段类型加入 Nil，普通读写共用这一类型。这一观察不能证明别名事实已正确更新。
 
 ### OBJ-04 组合约束与是否存在共同对象
 

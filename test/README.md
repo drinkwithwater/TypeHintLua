@@ -43,19 +43,19 @@ python test/rust_cli.py
 
 | 位置 | 数量 | 职责 |
 | --- | ---: | --- |
-| [cases/conformance](cases/conformance/) | 88 | 五章规范的正反例、边界及多种构造顺序 |
+| [cases/conformance](cases/conformance/) | 111 | 五章规范的正反例、边界及多种构造顺序 |
 | [cases/regression](cases/regression/) | 49 | 34 个旧综合场景、12 个待后续章节细化的场景和 3 个从档案提取的场景 |
 | [cases/syntax](cases/syntax/)、[cases/invalid](cases/invalid/) | 35、31 | Lua 语法、控制流、编码边界、提示语法和非法输入 |
 | [cases/hints](cases/hints/) | 14 | 两种空间、提示擦除、模板、显式泛型与运行行为 |
 | [cases/projects](cases/projects/) | 7 | 多文件、声明解析、模块依赖、缺失与循环 |
-| [properties](properties/README.md) | 12 组与 30 项自测 | 八种运算、独立参考模型、确定性枚举、生成、回放和缩减 |
+| [properties](properties/README.md) | 18 组与 46 项自测 | 八种类型运算、[元组运算](../docs/type-spec/tuples/README.md)、独立参考模型、确定性枚举、生成、回放和缩减 |
 | [internal](internal/) | 21 | 真实类型管理器、集合与关系、调度和缓存契约 |
 | [integration](integration/) | 11 | CLI、宿主、历史入口、真实 stdio LSP 与可重复的编辑次序 |
 | [harness](harness/) | 19 | 测试器自测、规则追溯、旧阶段及文件边界 |
 | [rust/lsp.rs](../rust/lsp.rs) | 4 | Rust 协议帧解析，单独由 Cargo 运行 |
 | [archive](archive/) | 11 份材料 | 未登记的原始实验和历史记录，不自动执行 |
 
-[清单](cases/manifest.json)的 224 个语言输入展开为 224 个编译、163 个检查和 83 个运行步骤，共 470 项。加上性质、内部、集成和框架自测，统一入口共运行 563 项 Python 测试。[迁移对照](MIGRATION.md)列出旧套件的去向。第三方测试和本地草稿不参与。
+[清单](cases/manifest.json)的 247 个语言输入展开为 247 个编译、186 个检查和 106 个运行步骤，共 539 项。加上性质、内部、集成和框架自测，统一入口共运行 654 项 Python 测试。[迁移对照](MIGRATION.md)列出旧套件的去向。第三方测试和本地草稿不参与。
 
 ## 添加或审阅一条测试
 

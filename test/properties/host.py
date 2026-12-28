@@ -26,7 +26,7 @@ def invoke(cwd, *args, timeout):
 
 
 def run_lua(script, data, timeout=60):
-    if script not in ("finite.lua", "structures.lua"):
+    if script not in ("finite.lua", "structures.lua", "tuples.lua"):
         raise ValueError(f"unknown property adapter: {script}")
     with tempfile.TemporaryDirectory(prefix="thlua-prop-") as temp:
         cwd = Path(temp)

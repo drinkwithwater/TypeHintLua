@@ -488,6 +488,14 @@
     ]
   },
   {
+    "name": "conformance/functions/adjust_arguments",
+    "source": "cases/conformance/functions/adjust_arguments.thlua",
+    "description": "末尾调用展开，括号和非末尾的调用先调成单值，省略的可空实参补 nil",
+    "rule": "FN-01",
+    "diagnostics": [],
+    "stdout": "1\ttea\n1\tnil\n1\twater\n"
+  },
+  {
     "name": "conformance/functions/extra_argument",
     "source": "cases/conformance/functions/extra_argument.thlua",
     "description": "固定形参列表不能接收额外参数",
@@ -560,6 +568,86 @@
     "origin": "types/wrong_argument"
   },
   {
+    "name": "conformance/functions/signature_nil_as_empty",
+    "source": "cases/conformance/functions/signature_nil_as_empty.thlua",
+    "description": "返回一个 nil 的签名不能赋给承诺零项的目标",
+    "rule": "FN-02",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 2,
+        "column": 8,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "name": "conformance/functions/signature_empty_as_nil",
+    "source": "cases/conformance/functions/signature_empty_as_nil.thlua",
+    "description": "返回零项的签名不能赋给承诺一个 nil 的目标",
+    "rule": "FN-02",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 2,
+        "column": 8,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "name": "conformance/functions/signature_extra_nil",
+    "source": "cases/conformance/functions/signature_extra_nil.thlua",
+    "description": "固定返回签名拒绝源多出的显式 nil",
+    "rule": "FN-02",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 2,
+        "column": 8,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ],
+    "stdout": "2\t1\tnil\n"
+  },
+  {
+    "name": "conformance/functions/signature_missing_nil",
+    "source": "cases/conformance/functions/signature_missing_nil.thlua",
+    "description": "即使目标尾项允许 nil，源也必须返回足够的项",
+    "rule": "FN-02",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 2,
+        "column": 8,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ],
+    "stdout": "1\t1\n"
+  },
+  {
+    "name": "conformance/functions/signature_split_boolean",
+    "source": "cases/conformance/functions/signature_split_boolean.thlua",
+    "description": "返回任意布尔值的源签名由两个单值分支共同覆盖",
+    "rule": "FN-02",
+    "diagnostics": [],
+    "stdout": "true\nfalse\n"
+  },
+  {
+    "name": "conformance/functions/signature_join_boolean",
+    "source": "cases/conformance/functions/signature_join_boolean.thlua",
+    "description": "两个布尔单值返回分支均可赋给同一布尔返回签名",
+    "rule": "FN-02",
+    "diagnostics": [],
+    "stdout": "true\nfalse\n"
+  },
+  {
     "name": "conformance/functions/method",
     "source": "cases/conformance/functions/method.thlua",
     "description": "成员函数在接收者以外的参数和返回位遵循相反方向",
@@ -619,6 +707,86 @@
     ]
   },
   {
+    "name": "conformance/functions/nil_as_empty",
+    "source": "cases/conformance/functions/nil_as_empty.thlua",
+    "description": "零项返回声明拒绝显式返回的单个 nil",
+    "rule": "FN-03",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 2,
+        "column": 2,
+        "severity": 1,
+        "message": "return match failed"
+      }
+    ],
+    "stdout": "1\n"
+  },
+  {
+    "name": "conformance/functions/empty_as_nil",
+    "source": "cases/conformance/functions/empty_as_nil.thlua",
+    "description": "声明单个 nil 时不能返回零项",
+    "rule": "FN-03",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 1,
+        "column": 21,
+        "severity": 1,
+        "message": "hint return something but block has no RetStat"
+      }
+    ],
+    "stdout": "0\n"
+  },
+  {
+    "name": "conformance/functions/explicit_nil_result",
+    "source": "cases/conformance/functions/explicit_nil_result.thlua",
+    "description": "固定的可空尾项可以显式返回 nil，序列长度仍为二",
+    "rule": "FN-03",
+    "diagnostics": [],
+    "stdout": "2\t1\tnil\n"
+  },
+  {
+    "name": "conformance/functions/extra_nil_result",
+    "source": "cases/conformance/functions/extra_nil_result.thlua",
+    "description": "固定一项的声明拒绝额外的 nil",
+    "rule": "FN-03",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 2,
+        "column": 2,
+        "severity": 1,
+        "message": "return match failed"
+      }
+    ],
+    "stdout": "2\t1\tnil\n"
+  },
+  {
+    "name": "conformance/functions/empty_and_nil",
+    "source": "cases/conformance/functions/empty_and_nil.thlua",
+    "description": "空序列和单 nil 的数量不同，非末项空调用调成 nil，末项保留零项",
+    "rule": "FN-03",
+    "diagnostics": [],
+    "stdout": "0\t1\nnil\tnil\n1\t1\n2\tnil\t1\n"
+  },
+  {
+    "name": "conformance/functions/parenthesized_receive",
+    "source": "cases/conformance/functions/parenthesized_receive.thlua",
+    "description": "括号调用先截成一项，赋值给两个变量时只给第二项补 nil",
+    "rule": "FN-03",
+    "diagnostics": [],
+    "stdout": "1\tnil\n"
+  },
+  {
+    "name": "conformance/functions/adjust_return_list",
+    "source": "cases/conformance/functions/adjust_return_list.thlua",
+    "description": "只有列表末尾未加括号的调用保留全部返回值",
+    "rule": "FN-03",
+    "diagnostics": [],
+    "stdout": "3\t1\t1\ttea\n1\t1\n"
+  },
+  {
     "name": "conformance/functions/function_return_reject",
     "source": "cases/conformance/functions/function_return_reject.thlua",
     "description": "从目标签名获得的整型形参不能直接作为字符串返回",
@@ -645,9 +813,17 @@
   {
     "name": "conformance/functions/optional_result",
     "source": "cases/conformance/functions/optional_result.thlua",
-    "description": "缺少的可空尾项按 nil 检查",
+    "description": "固定返回数量严格匹配，可空尾项也不能省略",
     "rule": "FN-03",
-    "diagnostics": []
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 2,
+        "column": 2,
+        "severity": 1,
+        "message": "return match failed"
+      }
+    ]
   },
   {
     "name": "conformance/functions/return_arity",
@@ -689,6 +865,22 @@
       }
     ],
     "origin": "types/wrong_return"
+  },
+  {
+    "name": "conformance/functions/repeat_prefix",
+    "source": "cases/conformance/functions/repeat_prefix.thlua",
+    "description": "固定前缀后可转发零个或多个同类型尾项",
+    "rule": "FN-04",
+    "diagnostics": [],
+    "stdout": "1\t1\n3\t1\ta\tb\n"
+  },
+  {
+    "name": "conformance/functions/tail_adjustment",
+    "source": "cases/conformance/functions/tail_adjustment.thlua",
+    "description": "直接转发变参保留尾 nil，括号内的空变参变成一个 nil",
+    "rule": "FN-04",
+    "diagnostics": [],
+    "stdout": "2\ta\tnil\n1\tnil\n1\ta\n"
   },
   {
     "name": "conformance/functions/forward_pack",
@@ -760,6 +952,78 @@
     "origin": "types/varargs_reject"
   },
   {
+    "name": "conformance/functions/empty_or_nil",
+    "source": "cases/conformance/functions/empty_or_nil.thlua",
+    "description": "两个分支分别返回空序列和单个 nil，不能按首项投影合并",
+    "rule": "FN-05",
+    "diagnostics": [],
+    "stdout": "0\t1\n"
+  },
+  {
+    "name": "conformance/functions/same_head_lengths",
+    "source": "cases/conformance/functions/same_head_lengths.thlua",
+    "description": "相同首项可以配不同长度，读取短分支的第二个位置得到 nil",
+    "rule": "FN-05",
+    "diagnostics": [],
+    "stdout": "1\t1\n2\t1\ttea\n1\tnil\n"
+  },
+  {
+    "name": "conformance/functions/same_head_trace",
+    "source": "cases/conformance/functions/same_head_trace.thlua",
+    "description": "同首项分支在声明、转发和签名赋值后仍保留长短两种结果",
+    "rule": "FN-05",
+    "diagnostics": [],
+    "stdout": "1\t1\tnil\n2\t1\ttea\n"
+  },
+  {
+    "name": "conformance/functions/coarse_boolean",
+    "source": "cases/conformance/functions/coarse_boolean.thlua",
+    "description": "函数体可将任意布尔值返回给两个共同覆盖它的分支",
+    "rule": "FN-05",
+    "diagnostics": [],
+    "stdout": "true\tfalse\n"
+  },
+  {
+    "name": "conformance/functions/forward_branches",
+    "source": "cases/conformance/functions/forward_branches.thlua",
+    "description": "直接转发时假分支保留一个结果，真分支保留两个结果",
+    "rule": "FN-05",
+    "diagnostics": [],
+    "stdout": "1\tfalse\n2\ttrue\ttea\n"
+  },
+  {
+    "name": "conformance/functions/repack_branches",
+    "source": "cases/conformance/functions/repack_branches.thlua",
+    "description": "短分支拆为两个变量再返回会多出 nil，不再满足原声明",
+    "rule": "FN-05",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 7,
+        "column": 2,
+        "severity": 1,
+        "message": "return match failed"
+      }
+    ],
+    "stdout": "2\tfalse\tnil\n2\ttrue\ttea\n"
+  },
+  {
+    "name": "conformance/functions/independent_calls",
+    "source": "cases/conformance/functions/independent_calls.thlua",
+    "description": "不同调用没有共享关联，首次成功不保证第二次返回整数",
+    "rule": "FN-05",
+    "diagnostics": [
+      {
+        "file": "main.thlua",
+        "line": 9,
+        "column": 9,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ],
+    "stdout": "false\tmissing\n"
+  },
+  {
     "name": "conformance/functions/correlation",
     "source": "cases/conformance/functions/correlation.thlua",
     "description": "按第一位真假还原第二位类型，转发时保留整组关联",
@@ -785,17 +1049,9 @@
   {
     "name": "conformance/functions/identical_tags",
     "source": "cases/conformance/functions/identical_tags.thlua",
-    "description": "两个完全相同的首项不能区分返回分支",
+    "description": "两个分支即使首项相同也可声明，完整元组按第二项区分",
     "rule": "FN-05",
-    "diagnostics": [
-      {
-        "column": 21,
-        "file": "main.thlua",
-        "line": 1,
-        "message": "return tuples' first type must be independent",
-        "severity": 1
-      }
-    ]
+    "diagnostics": []
   },
   {
     "name": "conformance/functions/nilable_return",
@@ -808,17 +1064,9 @@
   {
     "name": "conformance/functions/overlap_tags",
     "source": "cases/conformance/functions/overlap_tags.thlua",
-    "description": "两种接口可以被同一对象满足，不能充当互斥的首项标记",
+    "description": "两种首项接口可能有公共值，仍可构造完整元组联合",
     "rule": "FN-05",
-    "diagnostics": [
-      {
-        "file": "main.thlua",
-        "line": 3,
-        "column": 21,
-        "severity": 1,
-        "message": "return tuples' first type must be independent"
-      }
-    ]
+    "diagnostics": []
   },
   {
     "name": "conformance/functions/overloaded_return",
@@ -2857,7 +3105,7 @@
   {
     "name": "regression/return_correlated_tuple",
     "source": "cases/regression/return_correlated_tuple.thlua",
-    "description": "一个 false 或者一对结构和布尔值，拆成两个局部变量后仍可按原签名转发",
+    "description": "保留检查器接受拆开后重组的历史观测。read 实现只产生长分支，未实际运行短分支",
     "compile": true,
     "diagnostics": [],
     "origin": "legacy/returncheck2",

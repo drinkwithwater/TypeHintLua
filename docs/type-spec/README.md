@@ -2,7 +2,7 @@
 
 本轮定义普通值、类型关系、联合与交集、对象和函数的目标行为。**先读目标规则，再对照实际诊断。** 例如 [OBJ-02](04-objects.md#obj-02-只读视图与可写字段) 规定接口视图只读。用例把越权写入登记为错误，检查器现在却返回空列表。两者分别保存在[正式清单](../../test/cases/manifest.json)和[差异记录](../../test/baselines/gaps.json)中。
 
-实现者可以从[八种类型运算](operations/00-foundations.md)开始，查阅[就绪与等待](operations/09-resolution.md)、[性质与验证索引](operations/10-algebraic-laws.md)和[生成、回放与反例缩减](../../test/properties/README.md)。前五章用 88 个语言输入验证 19 条规则，另有 12 组跨章性质检查。[审查索引](operations/audit.md)汇总证据、实现差异和后续章节依赖。
+实现者可以从[八种类型运算](operations/00-foundations.md)和[元组运算](tuples/README.md)开始，查阅[就绪与等待](operations/09-resolution.md)、[性质与验证索引](operations/10-algebraic-laws.md)和[生成、回放与反例缩减](../../test/properties/README.md)。前五章用 111 个语言输入验证 19 条规则，另有 18 组跨章性质检查。[类型运算审查](operations/audit.md)与[元组审查](tuples/audit.md)汇总证据、实现差异和后续章节依赖。
 
 | 章 | 问题 | 规则与语言用例 | 内部对照 | 当前差异用例 |
 | --- | --- | --- | --- | ---: |
@@ -10,19 +10,19 @@
 | [02 类型关系](02-relationships.md) | 身份、包含、等价、赋值和显式转换有何区别 | REL-01 至 03 · [11 例](../../test/cases/conformance/relationships/) | G04、G07、G13、G14、G20 | 0 |
 | [03 类型代数](03-algebra.md) | 规范化是否保留成员，交集可否精确表达 | ALG-01 至 03 · [13 例](../../test/cases/conformance/algebra/) | G01–G09、G12、G16、G17、G19 | 6 |
 | [04 对象类型](04-objects.md) | 字段是否必填、可读、可写，两个约束能否共存 | OBJ-01 至 04 · [23 例](../../test/cases/conformance/objects/) | G11、G15、G17、G20 | 6 |
-| [05 函数类型](05-functions.md) | 调用、变型、参数包及多返回值如何匹配 | FN-01 至 05 · [28 例](../../test/cases/conformance/functions/) | G19 | 3 |
+| [05 函数类型](05-functions.md) | 调用、变型、参数包及多返回值如何匹配 | FN-01 至 05 · [51 例](../../test/cases/conformance/functions/) | G19、[TUP-01 至 06](tuples/README.md) | 14 |
 
 ## 怎样复核一条规则
 
 从章节的三级标题取得规则编号。`python test.py --list --filter OBJ-02` 列出相关步骤。`python test.py --filter OBJ-02` 验证精确的回归预期。追加 `--spec-strict` 则要求每个检查结果都符合规范。只查看语言输入可用 `--filter conformance/objects`。只看跨章性质可用 `--properties --filter Overlap`。整章可用 `--filter OBJ-`，其他章节分别用 `BASIC-`、`REL-`、`ALG-` 和 `FN-`。内部探针用 `--filter G20` 或独立入口运行。
 
-[差异索引](differences.md)把 17 个语言差异用例按问题归类。各章的数量按输入统计，某些正反例展示同一原因。零差异只说明当前覆盖的输入符合规则。完整的运行和维护方法见[测试指南](../../test/README.md)。
+[差异索引](differences.md)把 28 个语言差异用例按问题归类。各章的数量按输入统计，某些正反例展示同一原因。零差异只说明当前覆盖的输入符合规则。完整的运行和维护方法见[测试指南](../../test/README.md)。
 
 ## 解释约定
 
 - **目标规则**定义一个程序应通过还是应在何处产生何种诊断。公式中的包含以值域为准。需要调换方向时，明确写出源类型与目标类型。诊断表中的具体措辞和重复次数属于可复核的测试约定。
 - **实现观测**记录这一版检查器、生成代码和内部 API 的实际行为。Hint Space 在分析时执行，运行程序则擦除提示。检查成功、生成 Lua 可加载、执行成功分别验证。背景见[两种空间及自举](../core-design.md)。
-- **待决边界**保留证据不足或有多种合理选择的问题，例如固定返回声明多出的显式 `nil`。后续章节另行处理，不根据一次输出自动确定语义。
+- **待决边界**保留证据不足或有多种合理选择的问题，例如效果系统如何描述永不正常返回的函数。[固定返回数量](tuples/01-model.md)已经确定，额外的显式 nil 占一个位置。
 
 ## 后续次序
 

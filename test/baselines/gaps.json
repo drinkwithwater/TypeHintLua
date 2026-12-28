@@ -87,8 +87,100 @@
     "reason": "转发变参时未检查源尾部的字符串能否传入目标整数尾部。",
     "observed": []
   },
-  "conformance/functions/overlap_tags": {
-    "reason": "不同接口可能有公共值。只比较联合化前后的原子数量无法证明首项互斥。",
+  "conformance/functions/signature_empty_as_nil": {
+    "reason": "签名比较允许省略可空尾项，因而将零项返回误判为满足固定的单个 nil。",
+    "observed": []
+  },
+  "conformance/functions/nil_as_empty": {
+    "reason": "空元组的第一位读取为 Nil，检查器因此接受了显式返回一个 nil 的函数体。",
+    "observed": []
+  },
+  "conformance/functions/signature_missing_nil": {
+    "reason": "签名比较用目标尾项可空来允许缺位，实际调用只产生一项。",
+    "observed": []
+  },
+  "conformance/functions/signature_split_boolean": {
+    "reason": "签名比较要求单个目标分支覆盖整个 Boolean，遗漏由 True、False 共同覆盖的情况。",
+    "observed": [
+      {
+        "file": "main.thlua",
+        "line": 2,
+        "column": 8,
+        "severity": 1,
+        "message": "type not match"
+      }
+    ]
+  },
+  "conformance/functions/extra_nil_result": {
+    "reason": "固定一项的返回体比较在第二位读到 Nil，未拒绝多出的显式 nil。",
+    "observed": []
+  },
+  "conformance/functions/optional_result": {
+    "reason": "返回体把缺位读成 Nil，漏报固定两项却只返回一项的错误。",
+    "observed": []
+  },
+  "conformance/functions/parenthesized_receive": {
+    "reason": "括号调用只保留首项，调用者的第二项应补 nil，检查器却报告右侧值不够。",
+    "observed": [
+      {
+        "file": "main.thlua",
+        "line": 4,
+        "column": 7,
+        "severity": 1,
+        "message": "exprlist_unpack but right value not enough"
+      }
+    ]
+  },
+  "conformance/functions/identical_tags": {
+    "reason": "首项相同的两个分支可以由第二项区分，声明阶段却要求首项独立。",
+    "observed": [
+      {
+        "file": "main.thlua",
+        "line": 1,
+        "column": 21,
+        "severity": 1,
+        "message": "return tuples' first type must be independent"
+      }
+    ]
+  },
+  "conformance/functions/empty_or_nil": {
+    "reason": "零个值与一个 nil 的首项读取都得到 nil，检查器因此拒绝合法声明。",
+    "observed": [
+      {
+        "file": "main.thlua",
+        "line": 1,
+        "column": 21,
+        "severity": 1,
+        "message": "return tuples' first type must be independent"
+      }
+    ]
+  },
+  "conformance/functions/same_head_lengths": {
+    "reason": "两支首项相同但长度不同，声明阶段的首项独立性要求挡住了静态读取验证。",
+    "observed": [
+      {
+        "file": "main.thlua",
+        "line": 1,
+        "column": 19,
+        "severity": 1,
+        "message": "return tuples' first type must be independent"
+      }
+    ]
+  },
+  "conformance/functions/same_head_trace": {
+    "reason": "签名要求首项独立，静态转发与赋值验证受阻。擦除后长短两条返回路径均可执行。",
+    "observed": [
+      {
+        "file": "main.thlua",
+        "line": 8,
+        "column": 1,
+        "severity": 1,
+        "message": "return tuples' first type must be independent"
+      }
+    ]
+  },
+  "conformance/functions/repack_branches": {
+    "reason": "短分支经过双变量接收再返回，多出的第二项 nil 未被拒绝。直接转发对照保留原始数量。",
     "observed": []
   },
   "conformance/basic/numeric_equality": {

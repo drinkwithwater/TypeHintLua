@@ -60,9 +60,16 @@ def load_record(path, registry):
             validate_failures(result.get("failures"))
             blocked = result["checks"] < result["planned"]
             if (blocked != ("blocked" in result) or blocked and (
-                    code != "FIN-01" or not result["failures"]
+                    code not in {"FIN-01", "TUP-01", "TUP-02", "TUP-03", "TUP-04", "TUP-06"}
+                    or not result["failures"]
                     or not isinstance(result["blocked"], str) or not result["blocked"].strip())):
                 raise ValueError("inconsistent recorded comparison counts")
+            if blocked and code.startswith("TUP-"):
+                from . import tuples
+                tuples.validate(code, record["instance"])
+                if (tuples.expected_count(record["instance"]) != result["planned"]
+                        or not tuples.can_block(record["instance"], result["checks"], result["failures"])):
+                    raise ValueError("unjustified missing tuple observations")
             check_failure_count(code, result["checks"], result["failures"])
     # Only the property ID and data drive the replay. Never load a command,
     # module, binary, expected failure or allowance from the record.
@@ -95,12 +102,15 @@ def observe(code, adapter, instance):
     validate_failures(failures)
     planned = adapter.expected_count(instance)
     if (type(count) is not int or type(planned) is not int or not 0 < count <= planned
-            or count < planned and not (code == "FIN-01" and adapter.can_block(instance, count, failures))):
+            or count < planned and not (hasattr(adapter, "can_block")
+                                        and adapter.can_block(instance, count, failures))):
         raise ValueError(f"{code}: executed {count!r} checks, expected {planned!r}")
     check_failure_count(code, count, failures)
     result = {"checks": count, "planned": planned, "failures": failures}
     if count < planned:
-        result["blocked"] = "Dependent laws cannot be evaluated after a failed premise."
+        result["blocked"] = ("Tuple construction failed. Dependent queries were not run."
+                             if code.startswith("TUP-") else
+                             "Dependent laws cannot be evaluated after a failed premise.")
     return result
 
 
@@ -115,6 +125,18 @@ def signature(code, failure):
     return canonical(failure)
 
 
+def reduction_units(code, failures):
+    """Retain the entire failure pattern of a correlated tuple sample."""
+    units = {}
+    for failure in failures:
+        key = failure["id"]
+        if code in {"TUP-03", "TUP-04", "TUP-06"}:
+            # A warm-only failure must not shrink to a failure in both runs.
+            key = key.split("/", 1)[0]
+        units.setdefault(key, []).append(signature(code, failure))
+    return units
+
+
 def shrink(code, adapter, instance, original, budget):
     """Greedy, bounded shrinking. A paired observation is one indivisible assertion."""
     if budget <= 0 or not original["failures"]:
@@ -127,10 +149,10 @@ def shrink(code, adapter, instance, original, budget):
     attempts = 0
     # Work on separate copies of the original so siblings cannot consume a
     # prerequisite. A single budget bounds the whole batch, not each assertion.
-    for failure in original["failures"]:
+    units = reduction_units(code, original["failures"])
+    for assertion, target in units.items():
         if attempts >= budget:
             break
-        target = signature(code, failure)
         current, observed = instance, original
         start = attempts
         reason = "no-smaller-candidate"
@@ -147,7 +169,7 @@ def shrink(code, adapter, instance, original, budget):
                 trial = cache[key]
                 if any(f["id"] == "outside-assertions" for f in trial["failures"]):
                     continue
-                if any(signature(code, f) == target for f in trial["failures"]):
+                if reduction_units(code, trial["failures"]).get(assertion) == target:
                     current, observed = candidate, trial
                     break
             else:
@@ -155,8 +177,8 @@ def shrink(code, adapter, instance, original, budget):
         if attempts >= budget:
             reason = "budget-exhausted"
         if current != instance and canonical(observe(code, adapter, current)) != canonical(observed):
-            raise ValueError(f"reduced failure {failure['id']} did not reproduce in a fresh run")
-        results.append({"assertion": failure["id"], "attempts": attempts - start, "stop": reason,
+            raise ValueError(f"reduced failure {assertion} did not reproduce in a fresh run")
+        results.append({"assertion": assertion, "attempts": attempts - start, "stop": reason,
                         "instance": current, "result": observed})
     return {"attempts": attempts, "reductions": results,
-            "unprocessed": len(original["failures"]) - len(results)}
+            "unprocessed": len(units) - len(results)}

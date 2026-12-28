@@ -131,6 +131,16 @@ def report(result, strict, pattern):
                          f"{row.get('planned', '?')} | {replay} |")
         lines.append("")
         for row in checked:
+            if "evidence" in row:
+                evidence = row["evidence"]
+                size = evidence.get("samples", evidence.get("vectors"))
+                lines.append(f"{row['property']} 的实测来自{evidence['origin']}，共 {size} 个输入。")
+                if "laws" in evidence:
+                    laws = evidence["laws"]
+                    lines.append(f"参考模型另查 {laws['triples']} 组三元组，其中 {laws['chains']} 组满足包含"
+                                 f"传递前提，{laws['replacementTriples']} 组满足等价替换前提。"
+                                 "这些模型检查不计入上表的实测断言。")
+                lines.append("")
             if "enumeration" in row:
                 scope = row["enumeration"]
                 lines.extend([

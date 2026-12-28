@@ -62,5 +62,118 @@
         ]
       }
     ]
+  },
+  "TUP-01": {
+    "reason": "固定返回要求实际长度相等。12 次方向查询把省略一个或两个尾随 nil 当成满足固定返回，返回包含和函数包含同时误判。",
+    "instance": {
+      "plan": "members",
+      "values": [
+        [],
+        ["Nil"],
+        ["False"],
+        ["True"],
+        ["Integer"],
+        ["Nil","Nil"],
+        ["Nil","False"],
+        ["Nil","True"],
+        ["Nil","Integer"],
+        ["False","Nil"],
+        ["False","False"],
+        ["False","True"],
+        ["False","Integer"],
+        ["True","Nil"],
+        ["True","False"],
+        ["True","True"],
+        ["True","Integer"],
+        ["Integer","Nil"],
+        ["Integer","False"],
+        ["Integer","True"],
+        ["Integer","Integer"]
+      ]
+    },
+    "observed": [
+      {"id":"()/(Nil)/0/1/rl","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"()/(Nil,Nil)/0/1/rl","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"(Nil)/()/0/0/lr","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"(Nil)/(Nil,Nil)/0/1/rl","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"(False)/(False,Nil)/0/1/rl","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"(True)/(True,Nil)/0/1/rl","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"(Integer)/(Integer,Nil)/0/1/rl","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"(Nil,Nil)/()/0/0/lr","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"(Nil,Nil)/(Nil)/0/0/lr","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"(False,Nil)/(False)/0/0/lr","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"(True,Nil)/(True)/0/0/lr","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"(Integer,Nil)/(Integer)/0/0/lr","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}}
+    ]
+  },
+  "TUP-02": {
+    "reason": "零项与单 nil、少返回可空项及反向比较被误接纳。Boolean 又不能由 True 和 False 两个目标分支共同覆盖。均在返回包含与签名包含复现。",
+    "instance": {
+      "plan": "inclusion",
+      "samples": [
+        {"id":"absent","left":[{"items":[]}],"right":[{"items":["Nil"]}]},
+        {"id":"nullable","left":[{"items":["Integer",["Nil","String"]]}],"right":[{"items":["Integer"]}]},
+        {"id":"explicit","left":[{"items":["Integer",["Nil","String"]]}],"right":[{"items":["Integer","Nil"]}]},
+        {"id":"extra","left":[{"items":["Integer"]}],"right":[{"items":["Integer","Nil"]}]},
+        {"id":"split","left":[{"items":["Boolean"]}],"right":[{"items":["True"]},{"items":["False"]}]},
+        {"id":"covariant","left":[{"items":["Number"]}],"right":[{"items":["Integer"]}],"leftParams":["Integer"],"rightParams":["Number"]},
+        {"id":"omission","left":[{"items":[]}],"right":[{"items":[]}],"leftParams":["Integer",["Nil","String"]],"rightParams":["Integer"]},
+        {"id":"numeric","left":[{"items":["Integer","Number"]}],"right":[{"items":["Number","Integer"]}]}
+      ]
+    },
+    "observed": [
+      {"id":"absent/0/1/rl","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"nullable/0/0/lr","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"extra/0/1/rl","expected":{"ret":false,"params":true,"fn":false},"actual":{"fn":true,"params":true,"ret":true}},
+      {"id":"split/0/1/rl","expected":{"ret":true,"params":true,"fn":true},"actual":{"fn":false,"params":true,"ret":false}}
+    ]
+  },
+  "TUP-03": {
+    "reason": "七个合法联合被首项独立性断言拒绝。相同首项、空与 nil、重复、包含、部分交叠和后续位置分化都不违反完整序列语义。每次缺少两条关系查询。",
+    "instance": {
+      "plan": "branches",
+      "samples": [
+        {"id":"length","left":[{"items":["Integer"]},{"items":["Integer","String"]}],"right":[{"items":["Integer","Nil"]}]},
+        {"id":"reorder","left":[{"items":["True","Integer"]},{"items":["False","String"]}],"right":[{"items":["False","String"]},{"items":["True","Integer"]}]},
+        {"id":"mixed","left":[{"items":["True","Integer"]},{"items":["False","String"]}],"right":[{"items":["Boolean",["Integer","String"]]}]},
+        {"id":"cross","left":[{"items":["True","Integer"]},{"items":["False","String"]}],"right":[{"items":["True","String"]},{"items":["False","Integer"]}]},
+        {"id":"zero","left":[{"items":[]},{"items":["Nil"]}],"right":[{"items":["Nil"]}]},
+        {"id":"duplicate","left":[{"items":["True"]},{"items":["True"]}],"right":[{"items":["True"]}]},
+        {"id":"absorbed","left":[{"items":["Boolean"]},{"items":["True"]}],"right":[{"items":["Boolean"]}]},
+        {"id":"partial","left":[{"items":[["Nil","True"],"Integer"]},{"items":["Boolean","String"]}],"right":[{"items":["True","String"]}]},
+        {"id":"merge","left":[{"items":["Integer","String"]},{"items":["Integer","Boolean"]}],"right":[{"items":["Integer",["String","Boolean"]]}]},
+        {"id":"third","left":[{"items":["Integer","String","True"]},{"items":["Integer","String","False"]}],"right":[{"items":["Integer","String","Boolean"]}]}
+      ]
+    },
+    "observed": [
+      {"id":"length/0/construct/left","expected":{"branches":[{"items":[["Integer"],["String"]],"tail":false,"next":["Nil"]},{"items":[["Integer"]],"tail":false,"next":["Nil"]}],"params":[]},"actual":{"error":"return tuples' first type must be independent"}},
+      {"id":"zero/0/construct/left","expected":{"branches":[{"items":[["Nil"]],"tail":false,"next":["Nil"]},{"items":[],"tail":false,"next":["Nil"]}],"params":[]},"actual":{"error":"return tuples' first type must be independent"}},
+      {"id":"duplicate/0/construct/left","expected":{"branches":[{"items":[["True"]],"tail":false,"next":["Nil"]},{"items":[["True"]],"tail":false,"next":["Nil"]}],"params":[]},"actual":{"error":"return tuples' first type must be independent"}},
+      {"id":"absorbed/0/construct/left","expected":{"branches":[{"items":[["False","True"]],"tail":false,"next":["Nil"]},{"items":[["True"]],"tail":false,"next":["Nil"]}],"params":[]},"actual":{"error":"return tuples' first type must be independent"}},
+      {"id":"partial/0/construct/left","expected":{"branches":[{"items":[["False","True"],["String"]],"tail":false,"next":["Nil"]},{"items":[["Nil","True"],["Integer"]],"tail":false,"next":["Nil"]}],"params":[]},"actual":{"error":"return tuples' first type must be independent"}},
+      {"id":"merge/0/construct/left","expected":{"branches":[{"items":[["Integer"],["False","True"]],"tail":false,"next":["Nil"]},{"items":[["Integer"],["String"]],"tail":false,"next":["Nil"]}],"params":[]},"actual":{"error":"return tuples' first type must be independent"}},
+      {"id":"third/0/construct/left","expected":{"branches":[{"items":[["Integer"],["String"],["False"]],"tail":false,"next":["Nil"]},{"items":[["Integer"],["String"],["True"]],"tail":false,"next":["Nil"]}],"params":[]},"actual":{"error":"return tuples' first type must be independent"}}
+    ]
+  },
+  "TUP-04": {
+    "reason": "两种无固定前缀的重复分支都可被读成首项 nil，构造因此被拒。两条依赖查询受阻，混合尾项由模型独立验证。",
+    "instance": {
+      "plan": "tails",
+      "samples": [
+        {"id":"short","left":[{"items":["Integer"],"tail":"String"}],"right":[{"items":[]}]},
+        {"id":"minimum","left":[{"items":["Integer"],"tail":"String"}],"right":[{"items":["Integer"]}]},
+        {"id":"many","left":[{"items":["Integer"],"tail":"String"}],"right":[{"items":["Integer","String","String"]}]},
+        {"id":"hole","left":[{"items":["Integer"],"tail":"String"}],"right":[{"items":["Integer","Nil","String"]}]},
+        {"id":"nullable","left":[{"items":["Integer"],"tail":"String"}],"right":[{"items":["Integer"],"tail":["Nil","String"]}]},
+        {"id":"only-empty","left":[{"items":[],"tail":"Integer"}],"right":[{"items":[],"tail":"String"}]},
+        {"id":"prefix","left":[{"items":["Integer"],"tail":"String"}],"right":[{"items":["Integer","String"],"tail":"String"}]},
+        {"id":"only-prefix","left":[{"items":["Integer"],"tail":"True"}],"right":[{"items":["Integer"],"tail":"False"}]},
+        {"id":"mixed","left":[{"items":[],"tail":"True"},{"items":[],"tail":"False"}],"right":[{"items":[],"tail":"Boolean"}]},
+        {"id":"tagged","left":[{"items":["True"],"tail":"Integer"},{"items":["False"],"tail":"String"}],"right":[{"items":["True","Integer","String"]}]}
+      ]
+    },
+    "observed": [
+      {"id":"mixed/0/construct/left","expected":{"branches":[{"items":[],"tail":["False"],"next":["Nil","False"]},{"items":[],"tail":["True"],"next":["Nil","True"]}],"params":[]},"actual":{"error":"return tuples' first type must be independent"}}
+    ]
   }
 }
