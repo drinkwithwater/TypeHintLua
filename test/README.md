@@ -1,5 +1,7 @@
 # 测试指南
 
+编译器自举另有[双版本验证](../docs/bootstrap/README.md)。运行 `python -m unittest discover -s test/bootstrap` 检查工具自身。`python bootstrap.py verify-all` 运行四格自检和两套独立的完整回归，保留各自的报告。自举工具测试不计入下文的单版本测试总数。
+
 在仓库根目录运行，需要 Python 3.10+、Rust 稳定版和平台 C 编译器。Python 仅使用标准库。Lua 由宿主提供，无需安装 Lua、pyskynet 或 TypeScript。
 
 ```sh

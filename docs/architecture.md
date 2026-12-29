@@ -93,6 +93,8 @@ LPeg 解析规则位于 `thlua/code/ParseEnv.lua`。解析过程同时构造 AST
 
 ## 5. Rust 启动、自举与兼容桥接
 
+当前内部工具链的来源、工作区双版本验证与已知自检诊断见[自举演进规范](bootstrap/README.md)。开发版仍由 Cargo 直接嵌入源码。
+
 1. `rust/build.rs` 扫描 `thlua/`，生成嵌入源码清单，并静态编译 LPeg；`.d.thlua` 不作为运行模块注册。
 2. `Runtime::new` 创建 mlua VM，注册 LPeg 及 `host.rs` 提供的宿主模块。
 3. 先加载普通 Lua 编写的 `ParseEnv.lua`，再把自举模块注册到 `package.preload`；首次 require 时编译 `.thlua`，结果由 Lua 模块机制缓存。
