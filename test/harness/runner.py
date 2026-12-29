@@ -138,6 +138,12 @@ def report(result, strict, pattern):
                 if "candidatePairs" in evidence:
                     lines.append(f"参考模型在两个方向共考察 {evidence['candidatePairs']} 个候选节点对，"
                                  f"最多剔除 {evidence['maxRounds']} 轮。模型计算与检查器实测分别计数。")
+                if "renamings" in evidence:
+                    lines.append(f"其中 {evidence['renamings']} 对图沿路径的载荷相同。"
+                                 f"模型有 {evidence['failedDirections']} 个不成立的包含方向。")
+                if "retryQueries" in evidence:
+                    lines.append(f"固定队列共安排 {evidence['retryQueries']} 次同一对象对的重试，"
+                                 "原请求、其他等待者和共享依赖的查询另行核对。")
                 if "finiteGraphs" in evidence:
                     graphs = evidence["finiteGraphs"]
                     lines.append(f"{graphs['graphs']} 张可达图中有 {graphs['inclusions']} 个有向包含对、"

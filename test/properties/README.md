@@ -17,7 +17,7 @@ python test.py --no-build --filter properties.test_
 
 第一条命令核对同一个函数能否同时满足两个互不包含的签名。当前两个签名都接纳它，检查器却把交集判空，回归模式会列出 `KNOWN_GAP`。第二条命令运行[对应程序](../cases/conformance/algebra/function_witness.thlua)，类型检查应在严格模式失败，运行仍会打印 `true`。二者能定位到同一问题。
 
-`--properties` 只运行登记的 25 组性质。省略时全套还包含测试器自测、原语言场景、内部探针和集成测试。`--filter` 对编号、运算名、规则号等做区分大小写的子串匹配。按规则筛选时可同时选中语言用例和多个性质。空选集报错。原有 G01–G21 也可用 `python goal/run.py --strict` 独立运行。
+`--properties` 只运行登记的 30 组性质。省略时全套还包含测试器自测、原语言场景、内部探针和集成测试。`--filter` 对编号、运算名、规则号等做区分大小写的子串匹配。按规则筛选时可同时选中语言用例和多个性质。空选集报错。原有 G01–G21 也可用 `python goal/run.py --strict` 独立运行。
 
 ## 验证依据与边界
 
@@ -29,6 +29,10 @@ python test.py --no-build --filter properties.test_
 | SRC-01 与 02 | [受限的程序构造规则](sources.py) | 非成员写入的漏报、只改变创建顺序时的诊断差异 |
 | TUP-01 至 06 | [完整序列集合](tuple_model.py)与[语境调整](tuples.py) | [签名与返回元组](tuples.lua)的分支、读出、双向包含、重复查询以及单独执行的 Lua 序列 |
 | GRAPH-01 至 07 | [即时依赖、候选节点对与具体表图](graph_model.py)及[局部图输入](graph_cases.py) | 声明诊断、[结构与签名](graphs.lua)的双向查询、[调度与重试](graph_state.lua)的事件、发布和异常状态 |
+| GRAPH-08、12 | [有向签名义务](graph_signatures.py)与[有界生成](graph_generated.py) | [回读签名和比较路径](graph_signatures.lua)，固定样本另查共同函数与表 |
+| GRAPH-09 | [读取、授权和获准写入](graph_permissions.py) | [表身份与操作](graph_permissions.lua)，另查真实类型关系和交集 |
+| GRAPH-10 | [等待者终态和事件一致性](graph_recovery.py) | [发布、构造环、四种重试与调度前取消](graph_recovery.lua) |
+| GRAPH-11 | [权限与结果方向](graph_combined.py) | [绑定接收者、标签分支和延迟字段](graph_combined.lua) |
 
 [宿主](host.py)在临时目录执行仓库内的观测脚本，或者检查一份独立程序。内部查询使用被测版本实际创建的类型管理器。结构对照固定左右对象的含义，在新会话里分别改变创建顺序和首次查询方向，保留反向与重复查询。不可将跨会话编号相等当成对象相同。
 
@@ -41,8 +45,8 @@ FIN-01 的六个标签包含整数 1、浮点 1.0、False 和 Nil。模型先独
 - FIN-01 的有效前提由独立集合模型选出。只有基础表本身完整、确有基础断言不一致时，才可停止依赖该表的后续组合。少跑或多跑一项、用失败数掩盖漏跑，都会按工具错误处理。
 - STR 组从真实类型对象回读字段与签名。可比签名检查返回的精确类型。不可比签名对照交集、交叠布尔值和返回载荷，任何精确结果须先满足两边。只有符合 STR-04 那样的独立共同值证据时，才对相应样本要求非空。
 - TUP 组可用 `python test.py --properties --filter TUP-` 单跑。JSON 中的 `evidence` 注明来源和模型见证，`[]` 是空序列，`null` 表示该项没有见证。构造失败保留精确错误，只排除依赖该失败的查询。详见[元组证据矩阵](../../docs/type-spec/tuples/README.md)。
-- GRAPH 组可用 `python test.py --properties --filter GRAPH-` 单跑。`python test.py --filter REC-` 同时运行 30 份语言输入的 90 个步骤。默认七组共 6,106 项断言。`evidence` 中的候选对、剔除轮数及读见证来自独立模型。`lr` 表示左包含右。原始查询和组别范围见[递归证据矩阵](../../docs/type-spec/recursive/README.md)。
-- 默认 25 组计划 1,209,921 项断言，当前执行 1,209,905 项，16 项受阻。FIN-01 占 1,195,409 项。分组对照、重复组合和独立语言输入分别计数。见[有限域的计数方式](../../docs/type-spec/operations/10-algebraic-laws.md)。
+- GRAPH 组可用 `python test.py --properties --filter GRAPH-` 单跑。`python test.py --filter REC-` 同时运行 51 份语言输入的 153 个步骤。默认十二组共 8,150 项断言。`evidence` 中的候选对、剔除轮数及读见证来自独立模型。`lr` 表示左包含右。原始查询和组别范围见[递归证据矩阵](../../docs/type-spec/recursive/README.md)。
+- 默认 30 组计划 1,211,965 项断言，当前执行 1,211,949 项，16 项受阻。FIN-01 占 1,195,409 项。分组对照、重复组合和独立语言输入分别计数。见[有限域的计数方式](../../docs/type-spec/operations/10-algebraic-laws.md)。
 
 ## 生成与回放
 
@@ -52,7 +56,7 @@ python test.py --no-build --release --seed 527 --filter STR-03
 python test.py --release --generate 120 --seed 527 --depth 4 --width 4 --filter GRAPH- --spec-strict
 ```
 
-日常运行用种子 1729，FIN-03、STR-03、TUP-06、GRAPH-07 各生成 12 对样本，深度和宽度均为 3。指定任一生成参数会只选生成组。每组样本数允许 1 至 120，深度与宽度允许 1 至 4。TUP-06 的深度限制形参个数与固定前缀长度，宽度限制每侧分支数。重复尾部另记，禁止把深度当作尾部允许的最大长度。GRAPH-07 每侧最多 `2 ** depth` 个不同节点，每个节点有一个 next，整侧另有至多 width 条 fork 边。图内回边不消耗新的节点预算。一次内部观测的进程超时为 60 秒，一份源码检查为 30 秒。无有效样本、输出缺失、超时和异常都不能通过。
+日常运行用种子 1729，FIN-03、STR-03、TUP-06、GRAPH-07、GRAPH-12 各生成 12 对样本，深度和宽度均为 3。指定任一生成参数会只选生成组。每组样本数允许 1 至 120，深度与宽度允许 1 至 4。TUP-06 的深度限制形参个数与固定前缀长度，宽度限制每侧分支数。重复尾部另记，禁止把深度当作尾部允许的最大长度。GRAPH-07 每侧最多 `2 ** depth` 个不同节点，每个节点有一个 next，整侧另有至多 width 条 fork 边。图内回边不消耗新的节点预算。GRAPH-12 对同形的两侧重编号，最多改变 width 个载荷。节点上限仍为 `2 ** depth`，混合方向另限最多 4 个，见[生成边界](../../docs/type-spec/recursive/08-composition-tests.md)。一次内部观测的进程超时为 60 秒，一份源码检查为 30 秒。无有效样本、输出缺失、超时和异常都不能通过。
 
 每次命令会覆盖同模式的 `target/test-results/regression.{json,md}` 或 `spec-strict.{json,md}`。终端和报告同时给出 `target/test-results/properties/` 下的回放文件。文件名包含内容摘要，原例和缩减结果分别保存。记录包括格式版本、性质编号、具体输入、被测二进制摘要和观测，生成组另有生成器版本、种子、规模和样本序号。需要长期保留的记录应在清理 `target/` 前另存。
 
@@ -79,6 +83,7 @@ python test.py --no-build --properties --filter SRC-01 --shrink --shrink-budget 
 - **关联断言**　SRC-02 的 `creation-order` 同步删去两边的 `spare` 字段，保留相反的创建顺序、相同查询及两边的诊断。STR 的会话序列不能拆掉预热步骤。STR-04 必须保留共同函数和双向判断。
 - **元组断言**　TUP-01、02 按独立断言缩减。TUP-03、04、06 要求同一样本的失败组合保持一致，TUP-05 保留六种语境。生成组还可尝试移除分支、简化位置、删除尾部。不允许把仅重复查询时出现的错误缩成首次查询也报错，详见[自测](test_tuples.py)。
 - **递归断言**　GRAPH-01、02、05 可按独立声明、图对或实验缩减。GRAPH-03、04、06、07 按样本保留完整失败组合。GRAPH-07 还会尝试移除分叉、简化载荷和绕过节点。每次重建可达图，核对冲突路径和回路条件。验证见[独立与关联故障自测](test_graphs.py)。
+- **专项审查**　GRAPH-08 至 12 按完整样本保留同一失败组合。分别核对[签名路径](test_graph_signatures.py)、[别名及写入](test_graph_permissions.py)、[所有请求与事件](test_graph_recovery.py)、[组合阶段和生成边界](test_graph_combined.py)。GRAPH-12 还可成对删除不影响方向、冲突路径与环的前缀。用 `python test.py --properties --filter GRAPH-10 --shrink --shrink-budget 64` 可从一组取得两份保留不同创建顺序的子例。它们不能沿用原例的放行记录。
 
 `--shrink` 默认每组最多尝试 32 个新候选，`--shrink-budget` 可设为 1 至 500。同组断言共用预算。查看报告中的 `shrink.reductions`、`attempts`、`unprocessed` 及每项的 `stop` 和 `replay`。子记录的 `parent` 和 `assertion` 指回原例和目标。`budget-exhausted` 表示可以增加预算继续排查，`no-smaller-candidate` 只表示当前规则未找到更小的候选。两者都不保证全局最小。
 

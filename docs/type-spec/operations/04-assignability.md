@@ -68,6 +68,8 @@ print(a == c, math.type(i))
 
 临时输入在两种构建下均零诊断，擦除后输出 `true` 和 `float`。把 `@>` 换成 `@` 则在第 3 行第 11 列产生二级警告，擦除结果相同。该手工观察记录了实现偏差，不计入元组套件。要显式跳过检查可用 `@?`。通过元组返回、拆分或重组也不能增加写权限。
 
+同一权限问题现有[递归链对照](../recursive/06-permissions.md)。[via_reverse](../../../test/cases/conformance/recursive/via_reverse.thlua) 从只读链经 `@>` 取得可写数值链。转换应被拒绝，当前漏报。换成 [`@?`](../../../test/cases/conformance/recursive/via_unchecked.thlua) 才由作者承担跳过检查的后果。两份程序都实际写入了小数。
+
 ## 当前实现与验证边界
 
 [SymbolVisitor](../../../thlua/code/SymbolVisitor.thlua) 检查常量重绑，[AssignContext](../../../thlua/stack/context/AssignContext.thlua) 处理类型约束与待定型函数和表的匹配，[InstStack](../../../thlua/stack/InstStack.thlua) 解释转换。比较[普通局部变量](../../../test/cases/conformance/relationships/mutable_local.thlua)、[常量重绑](../../../test/cases/conformance/relationships/const_reassignment.thlua)和[数值转换](../../../test/cases/conformance/relationships/cast_directions.thlua)时应保留警告与错误的级别。接口[直接写入](../../../test/cases/conformance/objects/readonly_write.thlua)和[别名写入](../../../test/cases/conformance/objects/alias_write.thlua)目前仍有漏报，见[已知差异](../differences.md)。

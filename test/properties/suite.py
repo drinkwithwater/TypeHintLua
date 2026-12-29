@@ -7,18 +7,21 @@ import unittest
 from harness.catalog import ROOT, read_json
 from harness.language import must_fail
 from . import contexts, finite, graphs, sources, structures, tuples
+from . import graph_combined, graph_generated, graph_permissions, graph_recovery, graph_signatures
 from .host import HERE, binary
 from .replay import canonical, load_record, observe, save, shrink, validate_failures
 
 ADAPTERS = {"FIN": finite, "STR": structures, "CTX": contexts, "SRC": sources,
-            "TUP": tuples, "GRAPH": graphs}
-GENERATED = {"FIN-03", "STR-03", "TUP-06", "GRAPH-07"}
+            "TUP": tuples, "GRAPH": graphs, "GRAPH-08": graph_signatures,
+            "GRAPH-09": graph_permissions, "GRAPH-10": graph_recovery,
+            "GRAPH-11": graph_combined, "GRAPH-12": graph_generated}
+GENERATED = {"FIN-03", "STR-03", "TUP-06", "GRAPH-07", "GRAPH-12"}
 OPERATIONS = {"Identity", "Equivalent", "Subtype", "Assignable", "Union",
               "Intersection", "Overlap", "Narrow", "TupleEquivalent", "TupleSubtype",
               "TupleUnion", "TupleIntersection", "TupleOverlap"}
 VERSION = 1
 DEFERRED = (
-    "具名字段图以外的一般递归、泛型实例增长和跨环境的失效条件",
+    "具名记录和受限签名之外的一般递归、泛型实例增长与跨环境失效",
     "未定型值的推导及其对赋值和缓存的影响",
     "任意不可比函数签名的精确交集及其可表示性",
     "跨分支合并、别名写入和副作用后的控制流收窄",
@@ -26,13 +29,14 @@ DEFERRED = (
 
 
 def adapter_for(code):
-    return ADAPTERS[code.split("-")[0]]
+    return ADAPTERS.get(code) or ADAPTERS[code.split("-")[0]]
 
 
 def registry():
     catalog = read_json(HERE / "catalog.json")
     gaps = read_json(HERE / "gaps.json")
-    fixed = {k: v for module in ADAPTERS.values() for k, v in module.fixed().items()}
+    fixed = {k: v for key, module in ADAPTERS.items() if key not in GENERATED
+             for k, v in module.fixed().items()}
     if set(catalog) != set(fixed) | GENERATED or not set(gaps) <= set(fixed):
         raise ValueError("property registry does not match fixed and generated inputs")
     for code, item in catalog.items():
@@ -196,8 +200,8 @@ def check_batch(code, instance, generation, reduced):
                 check_size(child, depth + 1)
 
     for s in samples:
-        if code == "GRAPH-07":
-            graphs.check_bounds(s, generation["depth"], generation["width"])
+        if code in ("GRAPH-07", "GRAPH-12"):
+            adapter_for(code).check_bounds(s, generation["depth"], generation["width"])
             continue
         if code == "TUP-06":
             if not tuples.valid_width(s, generation["depth"], generation["width"]):

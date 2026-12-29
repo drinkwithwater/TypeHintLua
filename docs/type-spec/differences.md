@@ -1,6 +1,6 @@
 # 规范与当前实现的差异
 
-在同一检查器上用 141 个规范输入核验 25 条规则。以下 34 个输入未达到目标。一个问题可能同时引起误报和漏报。表中的“通过”指零诊断。点击用例可查看完整源码，`--filter` 可直接接文件名去掉扩展名后的部分。
+在同一检查器上用 162 个规范输入核验 25 条规则。以下 39 个输入未达到目标。一个问题可能同时引起误报和漏报。表中的“通过”指零诊断。点击用例可查看完整源码，`--filter` 可直接接文件名去掉扩展名后的部分。
 
 | 规则 | 复现输入 | 目标 | 当前结果 |
 | --- | --- | --- | --- |
@@ -21,15 +21,20 @@
 | [REC-02](06-recursive.md) | [independent_after](../../test/cases/conformance/recursive/independent_after.thlua) | 递归联合错误与无关的赋值错误都要报告 | 只报构造环。把赋值[放在前面](../../test/cases/conformance/recursive/independent_before.thlua)就能收到两条诊断 |
 | [REC-04](06-recursive.md) | [short_witness](../../test/cases/conformance/recursive/short_witness.thlua) | 两种链共享同一张没有 next 的表，比较应通过 | 误报 `non-representable overlap`。实际比较为真 |
 | [REC-05](06-recursive.md) | [readonly_write](../../test/cases/conformance/recursive/readonly_write.thlua) | 拒绝经只读数值链写入小数 | 零诊断。整数别名读到浮点数 |
+| [REC-05](06-recursive.md) | [cycle_neg_false](../../test/cases/conformance/recursive/cycle_neg_false.thlua) | 共同实现可以让两边为同一张表，不能承诺比较恒为 False | 零诊断，实际返回 true |
+| [REC-05](06-recursive.md) | [via_reverse](../../test/cases/conformance/recursive/via_reverse.thlua) | 拒绝经 `@>` 无证明取得数值链的写权限 | 零诊断。原整数引用可读到小数 |
+| [REC-05](06-recursive.md) | [child_write](../../test/cases/conformance/recursive/child_write.thlua) | 拒绝写只读后继的 value | 零诊断。写后读到 1.5 |
+| [REC-05](06-recursive.md) | [child_remove](../../test/cases/conformance/recursive/child_remove.thlua) | 拒绝经只读后继删除可空的 next | 零诊断。原 next 已删除 |
+| [REC-05](06-recursive.md) | [child_replace](../../test/cases/conformance/recursive/child_replace.thlua) | 拒绝替换只读视图的后继 | 零诊断。新后继含小数 |
 | [REC-06](06-recursive.md) | [same_head](../../test/cases/conformance/recursive/same_head.thlua) | 允许整数首项后有零个或一个递归对象 | 首项独立性检查拒绝构造，尚未比较递归元素 |
 | [REC-06](06-recursive.md) | [nullable_tail](../../test/cases/conformance/recursive/nullable_tail.thlua) | 两项中的第二项即使允许 nil，也不能缺位 | 零诊断。短分支实际只返回一项 |
 | [REC-06](06-recursive.md) | [split_coverage](../../test/cases/conformance/recursive/split_coverage.thlua) | 递归尾项一致时，True 与 False 两分支可共同覆盖 Boolean | 签名赋值误报类型不匹配 |
 
 ## 跨章性质复核
 
-[性质索引](operations/10-algebraic-laws.md)中的 SRC-01、SRC-02、STR-04 分别复核稀疏联合扩大、宽索引构造顺序和函数共同值。[元组性质](tuples/README.md)中的 TUP-01、02 暴露固定长度和分支共同覆盖问题，TUP-03、04 记录构造失败和受阻查询。[GRAPH-05](recursive/04-state.md) 在捕获构造环错误后继续使用同一管理器，观察到等待未结束且生产任务已退出。
+[性质索引](operations/10-algebraic-laws.md)中的 SRC-01、SRC-02、STR-04 分别复核稀疏联合扩大、宽索引构造顺序和函数共同值。[元组性质](tuples/README.md)中的 TUP-01、02 暴露固定长度和分支共同覆盖问题，TUP-03、04 记录构造失败和受阻查询。[GRAPH-05](recursive/04-state.md) 在捕获构造环错误后继续使用同一管理器，观察到等待未结束且生产任务已退出。[GRAPH-08](recursive/05-signatures.md) 的三个签名样本有共同函数与共同表，交叠却被判假。[GRAPH-10](recursive/07-recovery.md) 在两种创建顺序下都观察到等待未结束和事件残留登记。
 
-严格模式合计 42 个失败项，按 34 个语言输入和 8 个性质组统计，同一原因可影响多项。原先要求拒绝的 [overlap_tags](../../test/cases/conformance/functions/overlap_tags.thlua) 现符合新规则，见[迁移记录](tuples/audit.md)。完整观测见[语言差异](../../test/baselines/gaps.json)和[性质差异](../../test/properties/gaps.json)。
+严格模式合计 49 个失败项，按 39 个语言输入和 10 个性质组统计，同一原因可影响多项。原先要求拒绝的 [overlap_tags](../../test/cases/conformance/functions/overlap_tags.thlua) 现符合新规则，见[迁移记录](tuples/audit.md)。完整观测见[语言差异](../../test/baselines/gaps.json)和[性质差异](../../test/properties/gaps.json)。
 
 ## 复核与修复顺序
 

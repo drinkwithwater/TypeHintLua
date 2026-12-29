@@ -184,5 +184,61 @@
       "expected": {"before":"absent","error":"recursive build type","firstOrphan":false,"directOrphan":false,"reverseOrphan":false,"directFinished":true,"reverseFinished":true,"unpublished":true,"finalUnpublished":true,"delayedReady":false,"unrelated":true,"published":"="},
       "actual": {"afterFailure":"pending","before":"absent","delayedReady":false,"directFinished":false,"directOrphan":true,"error":"recursive build type","finalUnpublished":true,"firstOrphan":true,"published":"=","reverseFinished":false,"reverseOrphan":true,"unpublished":true,"unrelated":true}
     }]
+  },
+  "GRAPH-08": {
+    "reason": "相同的整数表配合忽略参数的函数可满足两个签名。混合位置的函数可返回原表。三组互不包含的签名和记录却都被判为不交叠，关系发布为互斥。",
+    "instance": {
+      "plan": "signatures",
+      "sessions": [
+        {"create":["left","right"],"first":"fn","query":["lr","rl","lr","rl"]},
+        {"create":["left","right"],"first":"fn","query":["rl","lr","rl","lr"]},
+        {"create":["left","right"],"first":"record","query":["lr","rl","lr","rl"]},
+        {"create":["left","right"],"first":"record","query":["rl","lr","rl","lr"]},
+        {"create":["right","left"],"first":"fn","query":["lr","rl","lr","rl"]},
+        {"create":["right","left"],"first":"fn","query":["rl","lr","rl","lr"]},
+        {"create":["right","left"],"first":"record","query":["lr","rl","lr","rl"]},
+        {"create":["right","left"],"first":"record","query":["rl","lr","rl","lr"]}
+      ],
+      "samples": [
+        {"id":"ret","shape":"ret","left":{"root":1,"nodes":[{"value":"Integer","edge":1}]},"right":{"root":1,"nodes":[{"value":"Number","edge":1}]}},
+        {"id":"param","shape":"param","left":{"root":1,"nodes":[{"value":"Integer","edge":1}]},"right":{"root":1,"nodes":[{"value":"Number","edge":1}]}},
+        {"id":"mixed","shape":"mixed","left":{"root":1,"nodes":[{"value":"Integer","edge":1}]},"right":{"root":1,"nodes":[{"value":"Number","edge":1}]}},
+        {"id":"double","shape":"double","left":{"root":1,"nodes":[{"value":"Integer","edge":1}]},"right":{"root":1,"nodes":[{"value":"Number","edge":1}]}},
+        {"id":"odd-equal","shape":"param","left":{"root":1,"nodes":[{"value":"Integer","edge":1}]},"right":{"root":1,"nodes":[{"value":"Integer","edge":2},{"value":"Integer","edge":1}]}},
+        {"id":"mixed-equal","shape":"mixed","left":{"root":1,"nodes":[{"value":"Integer","edge":2},{"value":"Integer","edge":1}]},"right":{"root":1,"nodes":[{"value":"Integer","edge":1}]}},
+        {"id":"alternating","shape":"param","left":{"root":1,"nodes":[{"value":"Integer","edge":2},{"value":"Number","edge":1}]},"right":{"root":1,"nodes":[{"value":"Number","edge":2},{"value":"Integer","edge":1}]}},
+        {"id":"shared-result","shape":"ret","left":{"root":1,"nodes":[{"value":"Integer","edge":2},{"value":"Integer","edge":2}]},"right":{"root":1,"nodes":[{"value":"Number","edge":2},{"value":"Integer","edge":2}]}},
+        {"id":"deep","shape":"ret","left":{"root":1,"nodes":[{"value":"Integer","edge":1}]},"right":{"root":1,"nodes":[{"value":"Integer","edge":2},{"value":"Integer","edge":3},{"value":"Integer","edge":4},{"value":"Integer","edge":5},{"value":"Integer","edge":6},{"value":"Integer","edge":7},{"value":"Integer","edge":8},{"value":"Integer","edge":9},{"value":"Integer","edge":10},{"value":"Integer","edge":11},{"value":"Integer","edge":12},{"value":"Number","edge":1}]}},
+        {"id":"deep-negative","shape":"param","left":{"root":1,"nodes":[{"value":"Integer","edge":1}]},"right":{"root":1,"nodes":[{"value":"Integer","edge":2},{"value":"Integer","edge":3},{"value":"Integer","edge":4},{"value":"Integer","edge":5},{"value":"Integer","edge":6},{"value":"Integer","edge":7},{"value":"Integer","edge":8},{"value":"Integer","edge":9},{"value":"Integer","edge":10},{"value":"Integer","edge":11},{"value":"Integer","edge":12},{"value":"Number","edge":12}]}}
+      ]
+    },
+    "observed": [
+      {"id":"param/overlap","expected":{"fn":"11111111111111111111111111111111","record":"11111111111111111111111111111111","published":"&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&"},"actual":{"fn":"00000000000000000000000000000000","record":"00000000000000000000000000000000","published":"~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"}},
+      {"id":"mixed/overlap","expected":{"fn":"11111111111111111111111111111111","record":"11111111111111111111111111111111","published":"&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&"},"actual":{"fn":"00000000000000000000000000000000","record":"00000000000000000000000000000000","published":"~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"}},
+      {"id":"deep-negative/overlap","expected":{"fn":"11111111111111111111111111111111","record":"11111111111111111111111111111111","published":"&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&"},"actual":{"fn":"00000000000000000000000000000000","record":"00000000000000000000000000000000","published":"~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"}}
+    ]
+  },
+  "GRAPH-10": {
+    "reason": "两种创建顺序下，原请求、另一等待者和四个重试仍等待已终止的生产者。共用依赖的查询沿三条边到达同一任务。成员集合事件残留一项单向登记。",
+    "instance": {
+      "plan": "recovery",
+      "samples": [
+        {"id":"publish-ab","path":"publish","order":"ab","retries":["ab-include","ba-include","ab-overlap","ba-overlap"]},
+        {"id":"publish-ba","path":"publish","order":"ba","retries":["ab-include","ba-include","ab-overlap","ba-overlap"]},
+        {"id":"cycle-ab","path":"cycle","order":"ab","retries":["ab-include","ba-include","ab-overlap","ba-overlap"]},
+        {"id":"cycle-ba","path":"cycle","order":"ba","retries":["ab-include","ba-include","ab-overlap","ba-overlap"]},
+        {"id":"cancel","path":"cancel"}
+      ]
+    },
+    "observed": [
+      {"id":"cycle-ab/initial","expected":{"owner":"cycle","peer":"cycle"},"actual":{"owner":"dead@1","peer":"dead@1"}},
+      {"id":"cycle-ab/retries","expected":{"ab-include":"cycle","ba-include":"cycle","ab-overlap":"cycle","ba-overlap":"cycle"},"actual":{"ab-include":"dead@1","ab-overlap":"dead@1","ba-include":"dead@1","ba-overlap":"dead@1"}},
+      {"id":"cycle-ab/shared","expected":{"result":"cycle","published":"none"},"actual":{"published":"none","result":"dead@3"}},
+      {"id":"cycle-ab/links","expected":{"extra":0,"missing":0,"staleSet":false},"actual":{"extra":1,"missing":0,"staleSet":true}},
+      {"id":"cycle-ba/initial","expected":{"owner":"cycle","peer":"cycle"},"actual":{"owner":"dead@1","peer":"dead@1"}},
+      {"id":"cycle-ba/retries","expected":{"ab-include":"cycle","ba-include":"cycle","ab-overlap":"cycle","ba-overlap":"cycle"},"actual":{"ab-include":"dead@1","ab-overlap":"dead@1","ba-include":"dead@1","ba-overlap":"dead@1"}},
+      {"id":"cycle-ba/shared","expected":{"result":"cycle","published":"none"},"actual":{"published":"none","result":"dead@3"}},
+      {"id":"cycle-ba/links","expected":{"extra":0,"missing":0,"staleSet":false},"actual":{"extra":1,"missing":0,"staleSet":true}}
+    ]
   }
 }

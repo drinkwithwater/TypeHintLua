@@ -71,9 +71,10 @@ def load_record(path, registry):
                         or not tuples.can_block(record["instance"], result["checks"], result["failures"])):
                     raise ValueError("unjustified missing tuple observations")
             if code.startswith("GRAPH-"):
-                from . import graphs
-                graphs.validate(code, record["instance"])
-                if graphs.expected_count(record["instance"]) != result["planned"]:
+                from .suite import adapter_for
+                adapter = adapter_for(code)
+                adapter.validate(code, record["instance"])
+                if adapter.expected_count(record["instance"]) != result["planned"]:
                     raise ValueError("recorded count does not match the graph queries")
             check_failure_count(code, result["checks"], result["failures"])
     # Only the property ID and data drive the replay. Never load a command,
@@ -135,7 +136,8 @@ def reduction_units(code, failures):
     units = {}
     for failure in failures:
         key = failure["id"]
-        if code in {"TUP-03", "TUP-04", "TUP-06", "GRAPH-03", "GRAPH-04", "GRAPH-06", "GRAPH-07"}:
+        if code in {"TUP-03", "TUP-04", "TUP-06", "GRAPH-03", "GRAPH-04", "GRAPH-06", "GRAPH-07",
+                    "GRAPH-08", "GRAPH-09", "GRAPH-10", "GRAPH-11", "GRAPH-12"}:
             # A warm-only failure must not shrink to a failure in both runs.
             key = key.split("/", 1)[0]
         units.setdefault(key, []).append(signature(code, failure))
