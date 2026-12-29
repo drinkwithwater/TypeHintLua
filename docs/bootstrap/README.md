@@ -1,6 +1,6 @@
 # TypeHintLua 自举演进与内部稳定工具链
 
-目标是让正在修改的检查器始终有一份独立参照。当前完成 B1–B4。冻结的 Stage 0 是 Windows x64 MSVC 内部开发基准，版本 `0.0.1`，提交 `b28ac156`。没有创建新的公开版本或 Git 标签。首次审查见[初始审计](audits/initial.md)，实测结论见[专项验收](audits/b1-b4.md)。
+目标是让正在修改的检查器始终有一份独立参照。当前完成 B1–B4。首个 Stage 0 是 Windows x64 MSVC 内部开发基准，版本 `0.0.1`，本地附注标签 [`bootstrap/001`](02-versioning.md#首个基准) 指向源码提交 `b28ac156`。该基准尚未公开发布。首次审查见[初始审计](audits/initial.md)，实测结论见[专项验收](audits/b1-b4.md)。
 
 ## 日常使用
 
@@ -32,7 +32,7 @@ python -m unittest discover -s test/bootstrap
 | 主题 | 使用场景 |
 | --- | --- |
 | [01 自举模型](01-model.md) | 理解 Seed、Stage 0、Dev 和后续阶段的来源 |
-| [02 版本管理](02-versioning.md) | 为内部基准、候选版本和公开版本命名 |
+| [02 版本与标签管理](02-versioning.md) | 区分内部基准和公开版本，核验附注标签，审查工具链晋升与回退 |
 | [03 工具链](03-toolchain.md) | 校验、恢复、构建、配置编辑器及回退 |
 | [04 兼容性](04-compatibility.md) | 判断新语言特性能否用于实现，理解双版本比较 |
 | [05 自身检查](05-self-check.md) | 处理诊断变化、覆盖变化与工具错误 |
