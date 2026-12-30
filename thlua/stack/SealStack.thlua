@@ -31,7 +31,7 @@ end
 function SealStack:getClassTable():Ret(OrFalse(clazz.ClassTable))
 	const nBodyFn = self._bodyFn
 	if ClassFactory.is(nBodyFn) then
-		return nBodyFn:waitClassTable()
+		return nBodyFn:getClassTableAwait()
 	else
 		return false
 	end
@@ -51,8 +51,8 @@ function SealStack:_returnCheck(vContext:clazz.ReturnContext, vTypeTuple:clazz.U
 			end
 		end
 	elseif ClassFactory.is(nBodyFn) then
-		const nResultType = nBodyFn:waitClassTable()
-		if nResultType ~= vTypeTuple:get(1):checkAtomUnion() or #vTypeTuple ~= 1 or vTypeTuple:getRepeatType() then
+		const nResultType = nBodyFn:getClassTableAwait()
+		if nResultType ~= vTypeTuple:get(1):getTypeAwait() or #vTypeTuple ~= 1 or vTypeTuple:getRepeatType() then
 			vContext:error("class return not match")
 		end
 	end

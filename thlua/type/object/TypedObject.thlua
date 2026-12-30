@@ -17,7 +17,9 @@ end)
 const TypedObject = class@<clazz.TypedObject, false>(BaseObject)
 
 function.open TypedObject:ctor(vManager:clazz.TypeManager, vNode:clazz.IBaseNode)
-	self._keyRefer=vManager:AsyncTypeCom(vNode)
+	const nKeys = vManager:AsyncTypeCom(vNode)
+	self._keyRefer = nKeys
+	self._descriptionEvent = nKeys._task:makeEvent()
 	self._valueDict=false@OrFalse(Dict(clazz.IAtomType, clazz.UMustType))
 	self._fieldDict={}@Dict(clazz.IAtomType, clazz.ObjectField)
 	self._nextKey=false@OrFalse(clazz.UMustType)
@@ -41,13 +43,14 @@ function TypedObject:lateInit(vIntersectSet:Dict(clazz.TypedObject,True), vValue
 	self._intersectSet = nIntersects
 	self._metaEventCom = vMetaEventCom
 	self._valueDict = nValues
+	self._descriptionEvent:wakeup()
 end
 
 function TypedObject:lateCheck()
 	const nNextKey = self._nextKey
 	const nValueDict = assert(self._valueDict, "member dict must existed here")
 	if nNextKey then
-		nNextKey:checkAtomUnion():foreach(function(vKeyAtom)
+		nNextKey:getTypeAwait():foreach(function(vKeyAtom)
 			const nMember = nValueDict[vKeyAtom]
 			if not nMember then
 				error("nextKey is not subtype of object's key, missing field:"..tostring(vKeyAtom))
@@ -155,9 +158,9 @@ function TypedObject:native_next(vContext, vInitType)
 	if not nNextValue then
 		nNextDict = {}
 		const nTypeSet = self._typeManager:HashableTypeSet()
-		nNextKey:checkAtomUnion():foreach(function(vKeyAtom)
+		nNextKey:getTypeAwait():foreach(function(vKeyAtom)
 			const nValue = nValueDict[vKeyAtom]!
-			const nNotnilValue = nValue:checkAtomUnion():notnilType()
+			const nNotnilValue = nValue:getTypeAwait():notnilType()
 			nNextDict[vKeyAtom] = nNotnilValue
 			nTypeSet:putType(nNotnilValue)
 		end)
@@ -177,9 +180,10 @@ end
 function TypedObject:_keyIncludeAtom(vType:clazz.IAtomType):Ret(clazz.IAtomType, clazz.ObjectField):Ret(False)
 	const nKey = self._keyRefer:includeAtom(vType)
 	if nKey then
+		self:_descriptionAwait()
 		local nField = self._fieldDict[nKey]
 		if not nField then
-			nField = ObjectField.new(self._node, self, nKey, assert(self._valueDict)[nKey]!:checkAtomUnion())
+			nField = ObjectField.new(self._node, self, nKey, assert(self._valueDict)[nKey]!:getTypeAwait())
 			self._fieldDict[nKey] = nField
 		end
 		return nKey, nField
@@ -234,6 +238,24 @@ function TypedObject:indexKeyValue(vKeyType:clazz.IAtomType):Ret(False):Ret(claz
 	end
 end
 
+function TypedObject:define(vBuild:Fn())
+	self._keyRefer:produce(self._node, function()
+		vBuild()
+		assert(self._valueDict, "object builder finished without a description")
+	end)
+end
+
+-- KeyOf(Self) may be required by the object's own __Next check.
+function TypedObject:publishKeysAwait(vSet:clazz.HashableTypeSet):Ret(clazz.UAtomUnion)
+	const nKeys = self._keyRefer:mergeMembersAwait(vSet)
+	self._keyRefer:publish(nKeys)
+	return nKeys
+end
+
+function TypedObject:_descriptionAwait()
+	if not self._valueDict then self._descriptionEvent:wait() end
+end
+
 function TypedObject:buildInKeyAsync(...)
 	return self._keyRefer:setSetAsync(...)
 end
@@ -243,7 +265,7 @@ function TypedObject:detailString(vVerbose:Boolean)
 end
 
 function TypedObject:getValueDict():Ret(Dict(clazz.IAtomType, clazz.UMustType))
-	self._keyRefer:getSetAwait()
+	self:_descriptionAwait()
 	const nCopy = {} @ Dict(clazz.IAtomType, clazz.UMustType)
 	for k,v in pairs(assert(self._valueDict, "member list is not setted after waiting")) do
 		nCopy[k] = v
@@ -264,7 +286,7 @@ function TypedObject:copyValueDict(vSelfObject:Union(clazz.SealTable, clazz.Type
 end
 
 function TypedObject:getMetaEventCom():Ret(OrFalse(clazz.MetaEventCom))
-	self._keyRefer:getSetAwait()
+	self:_descriptionAwait()
 	return self._metaEventCom
 end
 
@@ -294,7 +316,8 @@ end
 
 function TypedObject:putCompletion(vCompletion)
 	if vCompletion:testAndSetPass(self) then
-		self._keyRefer:checkAtomUnion():foreach(function(vType)
+		self:_descriptionAwait()
+		self._keyRefer:getTypeAwait():foreach(function(vType)
 			if StringLiteral.is(vType) then
 				vCompletion:putField(vType:getLiteral(), assert(self._valueDict)[vType]!)
 			end

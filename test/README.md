@@ -56,16 +56,16 @@ python test/rust_cli.py
 | [cases/projects](cases/projects/) | 12 | 含 5 个 Hint Space 项目，覆盖多文件、声明解析、模块依赖、缺失与循环 |
 | [properties](properties/README.md) | 65 组与 187 项自测 | [Hint Space](../docs/type-spec/hint-space/README.md)、八种类型运算、[元组运算](../docs/type-spec/tuples/README.md)、[递归类型](../docs/type-spec/recursive/README.md)、[泛型](../docs/type-spec/generics/README.md)、独立参考模型、确定性枚举、生成、回放和缩减 |
 | [internal](internal/) | 21 | 真实类型管理器、集合与关系、调度和缓存契约 |
-| [integration](integration/) | 16 | CLI、宿主、Future 的挂起与取消、真实 stdio LSP、重检竞争和关闭顺序 |
+| [integration](integration/) | 17 | CLI、宿主、Future 的挂起与取消、顺序构造、真实 stdio LSP、重检竞争和关闭顺序 |
 | [harness](harness/) | 19 | 测试器自测、规则追溯、旧阶段及文件边界 |
 | [rust/lsp.rs](../rust/lsp.rs) | 4 | Rust 协议帧解析，单独由 Cargo 运行 |
 | [archive](archive/) | 11 份材料 | 未登记的原始实验和历史记录，不自动执行 |
 
-[清单](cases/manifest.json)的 445 个语言输入展开为 445 个编译、384 个检查和 304 个运行步骤，共 1,133 项。加上性质、内部、集成和框架自测，统一入口共运行 1,441 项 Python 测试。[迁移对照](MIGRATION.md)列出旧套件的去向。第三方测试和本地草稿不参与。
+[清单](cases/manifest.json)的 445 个语言输入展开为 445 个编译、384 个检查和 304 个运行步骤，共 1,133 项。加上性质、内部、集成和框架自测，统一入口共运行 1,442 项 Python 测试。[迁移对照](MIGRATION.md)列出旧套件的去向。第三方测试和本地草稿不参与。
 
 语言测试按原始字节复制文件。仓库通过 [.gitattributes](../.gitattributes) 固定 `syntax/crlf` 为 CRLF，并固定 `invalid/missing_cast_type` 为 LF。后者的末尾换行会影响解析器报告的行号，冻结版和当前版在 CRLF 下都报告第 0 行。该用例仍严格要求 LF 输入报第 1 行。
 
-运行 `python test.py --filter integration.` 复核宿主边界。受管任务、分阶段发布和取消顺序见[调度说明](../docs/scheduling.md)。当前 Stage 0（`bootstrap/003`）与 Dev 都提供 Future，采用相同的集成断言。001 与 003 候选之间的 12 项差异保留在 `b02ec772` 供历史复验，当前双版本比较的 `devOnly` 为空。详见[兼容性约定](../docs/bootstrap/04-compatibility.md#已审查的版本差异)。
+运行 `python test.py --filter integration.` 复核宿主边界。受管任务、分阶段发布和取消顺序见[调度说明](../docs/scheduling.md)。当前 Stage 0（`bootstrap/003`）与 Dev 都提供 Future。新增的 `test_stackful_builders` 通过二进制摘要识别 003，检查其缺少新接口的观察，其他构建必须跑完顺序构造断言。详见[兼容性约定](../docs/bootstrap/04-compatibility.md#已审查的版本差异)。
 
 独立的 [Hint Space 规范](../docs/type-spec/hint-space/README.md)覆盖十项主题。运行 `python test.py --filter HS-` 可检查 45 份程序的 135 个步骤、18 组性质和一项多版本 LSP 集成测试。按 `--properties --filter SPACE-` 单跑性质。回归模式精确记录 12 项语言差异和 7 组性质差异，严格模式应逐项暴露。参见[统一调度后的性质基准](../docs/type-spec/README.md#统一调度后的性质基准)和[此前的阶段审查](../docs/type-spec/hint-space/review.md)。
 

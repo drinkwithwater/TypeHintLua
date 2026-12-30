@@ -12,6 +12,9 @@ def suite_input(dest):
     dest.mkdir(parents=True)
     for name in ("test", "goal", "docs/type-spec", "3rd/vscode-lsp/server/global"):
         shutil.copytree(ROOT / name, dest / name, ignore=shutil.ignore_patterns("__pycache__"))
+    # Version-specific probes identify the pinned compiler by its exact digest.
+    (dest / "bootstrap").mkdir()
+    shutil.copyfile(CONFIG / "toolchain.json", dest / "bootstrap/toolchain.json")
     shutil.copyfile(ROOT / "test.py", dest / "test.py")
 
 

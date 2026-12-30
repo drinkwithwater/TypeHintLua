@@ -1,5 +1,6 @@
 
 const ScheduleEvent = require "thlua.schedule.ScheduleEvent"
+const ManagedCoroutine = require "thlua.schedule.ManagedCoroutine"
 const Exception = require "thlua.Exception"
 const class = require@<let.clazz> "thlua.class"
 
@@ -23,7 +24,6 @@ const ScheduleManager = class@<clazz.ScheduleManager, false>()
 
 function.open ScheduleManager:ctor(vRuntime:clazz.CodeRuntime)
 	self._coToTask={} @ Dict(Thread, clazz.TypeTask)
-	self._noWaitDepth={} @ Dict(Thread, Integer)
 	self._sealTaskList={}@List(OrFalse(clazz.SealTask))
 	self._hintTaskList={}@List(clazz.HintTask)
 	self._runtime = vRuntime
@@ -58,19 +58,11 @@ end
 
 -- A ready operation must not yield, even when an atom hides structural work.
 function ScheduleManager:withoutWaiting@<T>(vFn:Fn():Ret(T)):Ret(T)
-	const nCo = coroutine.running()
-	const nDepth = self._noWaitDepth[nCo] or 0
-	self._noWaitDepth[nCo] = nDepth + 1
-	const nOK, nResult = pcall(vFn)
-	self._noWaitDepth[nCo] = nDepth > 0 and nDepth or nil
-	if not nOK then
-		error(nResult, 0)
-	end
-	return nResult
+	return ManagedCoroutine.withoutYield@<T>(vFn)
 end
 
 function ScheduleManager:isWaitingForbidden():Ret(Boolean)
-	return (self._noWaitDepth[coroutine.running()] or 0) > 0
+	return ManagedCoroutine.isYieldForbidden()
 end
 
 function ScheduleManager:tryGetSealTask():Ret(OrNil(clazz.SealTask))
@@ -244,7 +236,6 @@ end
 function ScheduleManager:waitFuture(future:Truth)
 	self:checkCancelled()
 	assert(future ~= self._main, "a checker task cannot wait on its own check")
-	assert(not self:isWaitingForbidden(), "ready type operation has an unresolved dependency")
 	assert(self._tickAsync and self._main:isPending(), "external wait needs an active check")
 	self._external = self._external + 1
 end

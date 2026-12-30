@@ -40,6 +40,7 @@ clazz.ParamInfo = Struct {
 
 clazz.IType = Interface ({
 	id=Integer,
+	getSetAwait=Mfn():Ret(clazz.FrozenTypeSet),
 	foreachAwait=Mfn(Fn(clazz.IAtomType)),
 
 	detailString=Mfn(Boolean):Ret(String),
@@ -80,6 +81,7 @@ clazz.IReadyType = ExtendInterface(clazz.IType, Interface {
 
 clazz.IAtomType = ExtendInterface(clazz.IReadyType, Interface {
 	bits=Integer,
+	getTypeAwait=Mfn():Ret(clazz.IAtomType),
 	checkAtomUnion=Mfn():Ret(clazz.IAtomType),
 
 	isSingleton=Mfn():Ret(Boolean),
@@ -111,6 +113,7 @@ clazz.IAtomType = ExtendInterface(clazz.IReadyType, Interface {
 
 clazz.IUnionType = ExtendInterface(clazz.IReadyType, Interface {
 	bits=Integer,
+	getTypeAwait=Mfn():Ret(clazz.IUnionType),
 	checkAtomUnion=Mfn():Ret(clazz.IUnionType),
 
 	initWithTypeId=Mfn(Integer, clazz.FrozenTypeSet),
@@ -152,6 +155,10 @@ end
 
 function BaseReadyType:foreach(vFunc)
 	error("foreach not implement")
+end
+
+function BaseReadyType:getSetAwait():Ret(clazz.FrozenTypeSet)
+	return self:getTypeSet()
 end
 
 function BaseReadyType:foreachAwait(vFunc)
@@ -220,7 +227,7 @@ end
 -- whole result unrepresentable, even when other branches have exact results.
 function BaseReadyType:intersectResult(vRight)
 	assert(vRight:getManager() == self._typeManager, "type belongs to another TypeManager")
-	const nRight = vRight:checkAtomUnion()
+	const nRight = vRight:getTypeAwait()
 	if self == nRight or nRight:includeAll(self @? clazz.UAtomUnion) then
 		return IntersectionResult.new(self:isNever() and "empty" or "exact", self @? clazz.UAtomUnion)
 	elseif self:includeAll(nRight) then

@@ -27,13 +27,39 @@
 - `ScheduleManager` 先执行后进先出的 Hint，再推进 Seal 栈顶。Seal 在安排其他任务时可让位并保留原栈位。没有可运行工作但仍在等待外部 Future 时，检查暂停发送 tick，收到通知后再启动。
 - 主检查只需完成当前工作。预构建完成的 `SealFunction` 可以等待显式启动后续阶段。同步查询能继续执行这些任务，但不能留下待定的外部 Future 等待。
 
+## 顺序编写分阶段构造
+
+[TypeManager](../thlua/type/TypeManager.thlua) 的 `deferType(node, build)` 创建组件并安排一次 Hint 任务。已有占位组件可以直接调用 `define(node, build)`。构造函数收到自己的组件，递归模板可在调用模板体前把它放入缓存。返回另一个组件时，先转发其成员，再等待它的最终类型。
+
+下面用简化的 Lua 代码展示[返回元组](../thlua/tuple/RetTuples.thlua)的顺序。归并或校验需要等待时，局部变量和嵌套调用都留在同一条协程栈上。
+
+```lua
+first:define(node, function(out)
+    local candidate = out:mergeMembersAwait(members)
+    if not manager:typeCheckIndependent(inputs, candidate) then
+        error(node:toExc("return tuples' first type must be independent"))
+    end
+    return candidate
+end)
+```
+
+- [AsyncTypeCom](../thlua/space/AsyncTypeCom.thlua) 在归并前发布冻结的成员集合。`getSetAwait()` 允许递归读者先枚举成员。`getTypeAwait()` 等待构造函数成功返回，旧入口 `checkAtomUnion()` 保留相同行为。仅消费成员的 `buildUnion` 不会等待所有上游的最终校验。
+- [TypedObject](../thlua/type/object/TypedObject.thlua) 用 `publishKeysAwait` 先交付键类型，允许自身的 `__Next` 通过 `KeyOf` 引用它。字段、元方法和关系比较需要对象描述，等到 `lateInit` 发布描述才能读取。描述发布后再检查 `__Next` 与键的关系。
+- [SealFunction](../thlua/type/func/SealFunction.thlua) 的 `setBuilder` 登记一个构造函数。它在 `beginBodyAwait` 发布已知签名并等待函数体启动。`getFnAwait` 可直接读取完整签名，签名不全时会请求执行函数体并等待推导。`sealAwait` 只等完成，启动由 `startLateBuild` 负责。
+
+## 禁止挂起的范围
+
+类型阶段的直接等待点用 `Await` 标出，例如 `getComAwait`、`getSetAwait` 和 `getFnAwait`。普通方法可能间接调用它们。要求调用链同步完成时，使用 `ManagedCoroutine.withoutYield@<T>(fn)`，类型调度器的 `withoutWaiting@<T>` 委托给它。约束跟随当前 Lua 线程，嵌套退出或抛错后恢复先前状态。另一个线程独立执行。
+
+已完成的事件和 Future 可以读取。待定事件在关联读者之前检查，待定 Future 在增加外部等待计数和登记读者之前检查。`suspend(true)` 和 `suspend(false)` 在切出前再次检查。Seal 任务在此范围内仍能安排工作，调度器会推迟自动让位。
+
 ## 失败交给谁
 
 `TypeTask` 登记其生产的[阶段事件](../thlua/schedule/ScheduleEvent.thlua)。生产任务异常退出时，`ManagedCoroutine` 保留原始原因和栈，调度器将同一份失败记录写到所有未发布阶段，拆除等待双方的登记，优先恢复已有读者。晚到的读者立即收到原错。读者可以 `pcall` 捕获并产生有效结果，只有异常继续退出任务时才影响该任务的下游。
 
 | 情形 | 结果 |
 | --- | --- |
-| 成员集合已发布，归并最终类型失败 | `getSetAwait()` 仍返回集合，`checkAtomUnion()` 抛出该次失败 |
+| 成员已发布，归并或返回前的校验失败 | `getSetAwait()` 仍返回集合，`getTypeAwait()` 抛出该次失败 |
 | 结果发布后通知代码失败 | 成员和最终结果仍可读，通知自身的错误单独交给检查边界 |
 | EasyMap 先读后写 | 写者确认键后接管原事件并检查依赖，写入失败也会通知先来的读者 |
 | 同一错误到达多个任务 | 共用失败记录，每轮检查按记录身份单独去重。两轮检查共用一个失败的 Future 时各自报告一次。独立生产者即使报错文字相同也分别处理 |
@@ -64,4 +90,4 @@ python test.py --no-build --properties --spec-strict --filter SPACE-11
 python test.py --no-build --properties --spec-strict --filter SPACE-18
 ```
 
-现行实现仅支持 Rust 宿主。Stage 0（`bootstrap/003`）和 Dev 均通过 `startCheck` 取得 Future，使用相同的集成断言。[内部探针](../test/internal/support.lua)和[自举观测](../bootstrap/scripts/observe.lua)仍保留 `promiseMain` 入口供历史版本复验。两代行为的差异见[兼容性记录](bootstrap/04-compatibility.md#已审查的版本差异)。
+现行实现仅支持 Rust 宿主。Stage 0（`bootstrap/003`）和 Dev 均通过 `startCheck` 取得 Future。[顺序构造测试](../test/integration/fixtures/stackful.lua)在 Dev 验证禁挂起、分阶段读取、错误转发和签名提前可用。003 尚无这组入口。[内部探针](../test/internal/support.lua)和[自举观测](../bootstrap/scripts/observe.lua)仍保留 `promiseMain` 入口供历史版本复验。两代行为的差异见[兼容性记录](bootstrap/04-compatibility.md#已审查的版本差异)。

@@ -1,4 +1,6 @@
 """Run the copied binary away from checkout sources and user Lua modules."""
+import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -15,6 +17,13 @@ EXTENSION_GLOBALS = ROOT / "3rd/vscode-lsp/server/global"
 def binary_path():
     default = ROOT / "target/debug" / ("thlua.exe" if os.name == "nt" else "thlua")
     return Path(os.environ.get("THLUA_TEST_BINARY", default)).resolve()
+
+
+def is_stage0(binary):
+    """Identify the pinned compiler even when the suite runs from a copy."""
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    lock = json.loads((ROOT / "bootstrap/toolchain.json").read_text(encoding="utf-8"))
+    return any(artifact["sha256"] == digest for artifact in lock["artifacts"].values())
 
 
 class IsolatedProcess(unittest.TestCase):

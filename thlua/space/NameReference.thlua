@@ -117,15 +117,8 @@ function NameReference:setAssignAsync(vNode:clazz.IBaseNode, vGetFunc:Fn():Ret(A
 		elseif BaseSpaceCom.is(nAssignValue) then
 			self:_setComAndWakeup(nAssignValue)
 		else
-			if BaseAtomType.is(nAssignValue) then
-				const nCom = self._typeManager:AsyncTypeCom(vNode)
-				nCom:setTypeAsync(vNode, function()
-					return nAssignValue
-				end)
-				self:_setComAndWakeup(nCom)
-			elseif BaseUnionType.is(nAssignValue) then
-				const nCom = self._typeManager:AsyncTypeCom(vNode)
-				nCom:setTypeAsync(vNode, function()
+			if BaseAtomType.is(nAssignValue) or BaseUnionType.is(nAssignValue) then
+				const nCom = self._typeManager:deferType(vNode, function(_)
 					return nAssignValue
 				end)
 				self:_setComAndWakeup(nCom)
@@ -180,12 +173,10 @@ function NameReference:triggerCall(vNode:clazz.IBaseNode, ...:clazz.USpaceAny):R
 	elseif nCom then
 		error(vNode:toExc("template reference expected here"))
 	end
-	const nTypeCom = self._typeManager:AsyncTypeCom(vNode)
-	nTypeCom:setTypeAsync(vNode, function()
+	return self._typeManager:deferType(vNode, function(_)
 		const nCom = self:waitTemplateCom(vNode)
 		return nCom:cacheCall(vNode, nTuple)
 	end)
-	return nTypeCom
 end
 
 function NameReference:getName():Ret(String)

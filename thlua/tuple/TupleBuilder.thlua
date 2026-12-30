@@ -21,8 +21,8 @@ function.open TupleBuilder:ctor(vManager:clazz.TypeManager, vNode:clazz.IBaseNod
     self._num = select("#", ...)
     self._list = {...} @ List(clazz.USpaceAny)
     self._dots = nil @ clazz.USpaceAny
-    self._nowaitPolyArgList = nil @ OrNil(List(clazz.UMustType))
-    self._nowaitPolyArgHash = nil @ OrNil(String)
+    self._boundPolyArgs = nil @ OrNil(List(clazz.UMustType))
+    self._boundPolyHash = nil @ OrNil(String)
     self._polyArgList = nil @ OrNil(List(clazz.UAtomUnion))
     self._polyArgHash = nil @ OrNil(String)
 end
@@ -75,15 +75,16 @@ function TupleBuilder:calcPolyArgHash():Ret(String)
     return self._polyArgHash!
 end
 
-function TupleBuilder:calcNowaitPolyArgHash():Ret(String)
-    if not self._nowaitPolyArgHash then
-        self._nowaitPolyArgHash = signTemplateArgs(self:buildNowaitPolyArgs())
+-- Bind names for the cache key without forcing their final types.
+function TupleBuilder:boundPolyArgHashAwait():Ret(String)
+    if not self._boundPolyHash then
+        self._boundPolyHash = signTemplateArgs(self:boundPolyArgsAwait())
     end
-    return self._nowaitPolyArgHash!
+    return self._boundPolyHash!
 end
 
-function TupleBuilder:buildNowaitPolyArgs():Ret(List(clazz.UMustType))
-    if not self._nowaitPolyArgList then
+function TupleBuilder:boundPolyArgsAwait():Ret(List(clazz.UMustType))
+    if not self._boundPolyArgs then
         assert(self._dots == nil, "tuple with dots can't checkout to typelist")
         const nNode = self._node
         const nSpaceTuple = self._list
@@ -91,9 +92,9 @@ function TupleBuilder:buildNowaitPolyArgs():Ret(List(clazz.UMustType))
         for i=1, self._num do
             nTypeList[i] = self._typeManager:getSpaceManager():spaceToMustType(nNode, nSpaceTuple[i])
         end
-        self._nowaitPolyArgList = nTypeList
+        self._boundPolyArgs = nTypeList
     end
-    return self._nowaitPolyArgList!
+    return self._boundPolyArgs!
 end
 
 function TupleBuilder:buildPolyArgs():Ret(List(clazz.UAtomUnion))
@@ -103,7 +104,7 @@ function TupleBuilder:buildPolyArgs():Ret(List(clazz.UAtomUnion))
         const nSpaceTuple = self._list
         const nTypeList:List(clazz.UAtomUnion) = {}
         for i=1, self._num do
-            nTypeList[i] = self._typeManager:getSpaceManager():spaceToMustType(nNode, nSpaceTuple[i]):checkAtomUnion()
+            nTypeList[i] = self._typeManager:getSpaceManager():spaceToMustType(nNode, nSpaceTuple[i]):getTypeAwait()
         end
         self._polyArgList = nTypeList
     end

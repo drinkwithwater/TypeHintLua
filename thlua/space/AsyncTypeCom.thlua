@@ -1,7 +1,6 @@
 
 const class = require@<let.clazz> "thlua.class"
 const BaseTypeCom = require "thlua.space.BaseTypeCom"
-const Exception = require "thlua.Exception"
 
 const AsyncTypeCom = class@<clazz.AsyncTypeCom, false>(BaseTypeCom)
 
@@ -30,58 +29,68 @@ function AsyncTypeCom:getSetAwait():Ret(clazz.FrozenTypeSet)
 	return (assert(self._typeSet, "type list not setted"))
 end
 
+-- Publish only what recursive readers may use. Normalization may suspend.
+function AsyncTypeCom:_publishMembers(vSet:clazz.FrozenTypeSet)
+	assert(not self._typeSet, "members already published")
+	self._typeSet = vSet
+	self._listBuildEvent:wakeup()
+end
+
+-- Called inside the producer. The returned candidate stays on its Lua stack.
+function AsyncTypeCom:mergeMembersAwait(vSet:clazz.HashableTypeSet):Ret(clazz.UAtomUnion)
+	assert(self._typeManager:getScheduleManager():getTask() == self._task, "not the type producer")
+	const nSet = self._typeManager:unifyTypeSet(vSet)
+	nSet:foreach(function(vAtom)
+		if vAtom:mayRecursive() then self._mayRecursive = true end
+	end)
+	self:_publishMembers(nSet)
+	return nSet:_buildType()
+end
+
+function AsyncTypeCom:publish(vType:clazz.UAtomUnion)
+	assert(self._typeManager:getScheduleManager():getTask() == self._task, "not the type producer")
+	assert(not self._resultType, "type already published")
+	const nSet = self._typeSet
+	assert(nSet and nSet:getResultType() == vType, "expected the normalized member type")
+	self._resultType = vType
+	self._resultBuildEvent:wakeup()
+end
+
+-- Multi-stage builders (e.g. object descriptions) can publish a type
+-- before other, independent work finishes on the same stack.
+function AsyncTypeCom:produce(vNode:clazz.IBaseNode, vBuild:Fn())
+	assert(not self._assignNode, "async type has setted")
+	self._assignNode = vNode
+	self._task:runAsync(function()
+		vBuild()
+		assert(self._resultType, "type producer finished without a result")
+	end)
+end
+
+-- The ordinary case: return the value or forward another component.
+function AsyncTypeCom:define(vNode:clazz.IBaseNode, vBuild:Fn(clazz.AsyncTypeCom):Ret(clazz.UMustType))
+	self:produce(vNode, function()
+		const nValue = vBuild(self)
+		if not self._typeSet then
+			self:_publishMembers(nValue:getSetAwait())
+		end
+		self:publish(nValue:getTypeAwait())
+	end)
+end
+
+-- Compatibility for callers of the old two-return protocol. A notification
+-- after publication is deliberately separate from a check before return.
+function AsyncTypeCom:setSetAsync(vNode:clazz.IBaseNode, vGet:Fn():Ret(clazz.HashableTypeSet, OrNil(Fn(clazz.UAtomUnion))))
+	self:produce(vNode, function()
+		const nSet, nNotify = vGet()
+		const nType = self:mergeMembersAwait(nSet)
+		self:publish(nType)
+		if nNotify then nNotify(nType) end
+	end)
+end
+
 function AsyncTypeCom:setTypeAsync(vNode:clazz.IBaseNode, vFn:Fn():Ret(clazz.UMustType))
-	assert(not self._assignNode, "async type has setted")
-	self._assignNode = vNode
-	self._task:runAsync(function()
-		const nResultType = vFn()
-		if AsyncTypeCom.is(nResultType) then
-			self._typeSet = nResultType:getSetAwait()
-			self._listBuildEvent:wakeup()
-			self._resultType = nResultType:checkAtomUnion()
-			self._resultBuildEvent:wakeup()
-		else
-			const nResultType = nResultType:checkAtomUnion()
-			self._typeSet = nResultType:getTypeSet()
-			self._resultType = nResultType
-			self._listBuildEvent:wakeup()
-			self._resultBuildEvent:wakeup()
-		end
-	end)
-end
-
-function AsyncTypeCom:setSetAsync(vNode:clazz.IBaseNode, vGetSetLateRunner:Fn():Ret(clazz.HashableTypeSet, OrNil(Fn(clazz.UAtomUnion))))
-	assert(not self._assignNode, "async type has setted")
-	self._assignNode = vNode
-	self._task:runAsync(function()
-		const nHashableTypeSet , nLateRunner = vGetSetLateRunner()
-		-- step 1. set list
-		const nFrozenTypeSet = self._typeManager:unifyTypeSet(nHashableTypeSet)
-		self._typeSet = nFrozenTypeSet
-		nFrozenTypeSet:foreach(function(v)
-			if v:mayRecursive() then
-				self._mayRecursive = true
-			end
-		end)
-		self._listBuildEvent:wakeup()
-		-- The frozen set owns normalization and its cache, for every cardinality.
-		const nResultType = nFrozenTypeSet:_buildType()
-		self._resultType = nResultType
-		self._resultBuildEvent:wakeup()
-		if nLateRunner then
-			nLateRunner(nResultType)
-		end
-	end)
-end
-
-function AsyncTypeCom:foreachAwait(vFunc)
-	const nResultType = self._resultType
-	if nResultType then
-		nResultType:foreach(vFunc)
-	else
-		local nTypeSet = self:getSetAwait()
-		nTypeSet:foreach(vFunc)
-	end
+	self:define(vNode, function(_) return vFn() end)
 end
 
 function AsyncTypeCom:isNever():Ret(Boolean)

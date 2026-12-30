@@ -22,7 +22,7 @@ function.open RetTuples:ctor(
 	self._firstType=nAsyncFirstType
 	self._firstToTuple=nil@!OrNil(Dict(clazz.UMustType, clazz.UTypeTuple))
 	self._errType = vErrType and self._typeManager:buildUnion(vNode, self._typeManager.type.String, vErrType) or self._typeManager.type.String
-	nAsyncFirstType:setSetAsync(vNode, function()
+	nAsyncFirstType:define(vNode, function(vOut)
 		const nIndependentList:List(clazz.UMustType) = {}
 		const nFirstTypeSet = vManager:HashableTypeSet()
 		const nFirstToTuple:Dict(clazz.UMustType, clazz.UTypeTuple) = {}
@@ -36,12 +36,11 @@ function.open RetTuples:ctor(
 			end)
 		end
 		self._firstToTuple = nFirstToTuple
-		return nFirstTypeSet, function(vResultType)
-			const nAtomUnion = nAsyncFirstType:checkAtomUnion()
-			if not vManager:typeCheckIndependent(nIndependentList, vResultType) then
-				error(vNode:toExc("return tuples' first type must be independent"))
-			end
+		const nFirstType = vOut:mergeMembersAwait(nFirstTypeSet)
+		if not vManager:typeCheckIndependent(nIndependentList, nFirstType) then
+			error(vNode:toExc("return tuples' first type must be independent"))
 		end
+		return nFirstType
 	end)
 end
 
@@ -94,11 +93,11 @@ function RetTuples:foreachWithFirst(vFunc:Fn(clazz.UTypeTuple, clazz.UMustType):
 end
 
 function RetTuples:getFirstType():Ret(clazz.UAtomUnion)
-	return self._firstType:checkAtomUnion()
+	return self._firstType:getTypeAwait()
 end
 
 function RetTuples:getErrType():Ret(clazz.UAtomUnion)
-	return self._errType:checkAtomUnion()
+	return self._errType:getTypeAwait()
 end
 
 return RetTuples

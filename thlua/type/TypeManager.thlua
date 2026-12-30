@@ -140,7 +140,7 @@ function TypeManager:lateInit()
 	self.type.Boolean = self:buildUnion(vRootNode, self.type.False, self.type.True)
 	self.type.Any = self:buildUnion(vRootNode, self.type.Truth, self.type.False, self.type.Nil)
 	self.type.AnyObject = self:buildInterface(vRootNode, {})
-	self.MetaOrNil = self:buildUnion(vRootNode, self.type.Nil, self.type.Truth):checkAtomUnion() -- TODO use object in the future
+	self.MetaOrNil = self:buildUnion(vRootNode, self.type.Nil, self.type.Truth):getTypeAwait() -- TODO use object in the future
 	self.generic.Dict = self:buildTemplate(vRootNode, function(vKey:clazz.UMustType,vValue:clazz.UMustType)
 		assert(vKey and vValue, "key or value can't be nil when build Dict")
 		return self:buildStruct(vRootNode, {[vKey]=vValue}, {__Next=vKey})
@@ -158,8 +158,8 @@ function TypeManager:lateInit()
 		return self:buildInterface(vRootNode, {[self.type.Integer]=vValue}, {__len=self.type.Integer})
 	end)
 	self.generic.Equal = self:buildTemplate(vRootNode, function(vLeft:clazz.UMustType,vRight:clazz.UMustType)
-		const nType1 = vLeft:checkAtomUnion()
-		const nType2 = vRight:checkAtomUnion()
+		const nType1 = vLeft:getTypeAwait()
+		const nType2 = vRight:getTypeAwait()
 		if nType1:includeAll(nType2) and nType2:includeAll(nType1) then
 			return self.type.True
 		else
@@ -167,14 +167,14 @@ function TypeManager:lateInit()
 		end
 	end)
 	self.generic.Cond = self:buildTemplate(vRootNode, function(vCond:clazz.UMustType,v1:clazz.UMustType,v2:clazz.UMustType)
-		local nType = vCond:checkAtomUnion()
+		local nType = vCond:getTypeAwait()
 		if nType:isUnion() then
 			error("Cond's first value can't be union")
 		end
 		return (nType == self.type.Nil or nType == self.type.False) and v2 or v1
 	end)
 	self.generic.KeyOf = self:buildTemplate(vRootNode, function(vOneType:clazz.UMustType):Ret(clazz.UMustType)
-		local nObject = vOneType:checkAtomUnion()
+		local nObject = vOneType:getTypeAwait()
 		if TypedObject.is(nObject) then
 			const nKeyRefer, _ = nObject:getKeyTypes()
 			return nKeyRefer
@@ -203,12 +203,6 @@ function TypeManager:HashableTypeSet():Ret(clazz.HashableTypeSet)
 	return HashableTypeSet.new(self)
 end
 
---[[
-function TypeManager:AsyncTypeSet(vTypeCom:clazz.AsyncTypeCom):Ret(clazz.AsyncTypeSet)
-	return HashableTypeSet.newAsync(self, vTypeCom)
-end
-]]
-
 function TypeManager:TypeCollection():Ret(clazz.TypeCollection)
 	return TypeCollection.new(self)
 end
@@ -217,9 +211,16 @@ function TypeManager:AsyncTypeCom(vNode:clazz.IBaseNode):Ret(clazz.AsyncTypeCom)
 	return AsyncTypeCom.new(self._runtime:getSpaceManager(), vNode)
 end
 
+-- Schedule once, passing the handle to the builder before it can recurse.
+function TypeManager:deferType(vNode:clazz.IBaseNode, vBuild:Fn(clazz.AsyncTypeCom):Ret(clazz.UMustType)):Ret(clazz.AsyncTypeCom)
+	const nType = self:AsyncTypeCom(vNode)
+	nType:define(vNode, vBuild)
+	return nType
+end
+
 function TypeManager:_buildCombineObject(vNode:clazz.IBaseNode, vIsInterface:Boolean, vTupleBuilder:clazz.TupleBuilder):Ret(clazz.TypedObject)
 	const nNewObject = vIsInterface and Interface.new(self, vNode) or Struct.new(self, vNode)
-	nNewObject:buildInKeyAsync(vNode, function()
+	nNewObject:define(function()
 		const nObjectList = vTupleBuilder:buildPolyArgs()
 		if vIsInterface then
 			assert(#nObjectList >= 1, "ExtendInterface must take at least one arguments")
@@ -261,17 +262,16 @@ function TypeManager:_buildCombineObject(vNode:clazz.IBaseNode, vIsInterface:Boo
 		const _, nFinalValueDict = self:typeMapReduce@<clazz.UMustType>(nKeyValuePairList, function(vList)
 			return self:intersectReduceType(vNode, vList)
 		end)
-		return nKeyTypeSet, function(vKeyAtomUnion)
-			if #nMetaEventComList > 0 then
-				const nNewEventCom = self:makeMetaEventCom(nNewObject)
-				nNewEventCom:initByMerge(nMetaEventComList)
-				nNewObject:lateInit(nIntersectSet, nFinalValueDict, nIntersectNextKey, nNewEventCom)
-			else
-				nNewObject:lateInit(nIntersectSet, nFinalValueDict, nIntersectNextKey, false)
-			end
-			-- TODO check key's count and intersect valid
-			nNewObject:lateCheck()
+		nNewObject:publishKeysAwait(nKeyTypeSet)
+		if #nMetaEventComList > 0 then
+			const nNewEventCom = self:makeMetaEventCom(nNewObject)
+			nNewEventCom:initByMerge(nMetaEventComList)
+			nNewObject:lateInit(nIntersectSet, nFinalValueDict, nIntersectNextKey, nNewEventCom)
+		else
+			nNewObject:lateInit(nIntersectSet, nFinalValueDict, nIntersectNextKey, false)
 		end
+		-- TODO check key's count and intersect valid
+		nNewObject:lateCheck()
 	end)
 	return nNewObject
 end
@@ -295,7 +295,7 @@ end
 -- Resolution is allowed to wait, including on structural dependencies.
 function TypeManager:resolveType(vType:clazz.UMustType):Ret(clazz.UAtomUnion)
 	assert(vType:getManager() == self, "type belongs to another TypeManager")
-	return vType:checkAtomUnion()
+	return vType:getTypeAwait()
 end
 
 function TypeManager:tryResolveType(vType:clazz.UMustType):Ret(OrFalse(clazz.UAtomUnion))
@@ -360,22 +360,14 @@ end
 function TypeManager:buildUnion(vNode:clazz.IBaseNode, ...:clazz.USpaceAny):Ret(clazz.AsyncTypeCom)
 	local l = {...}
 	const nLen = select("#", ...)
-	local nAsyncTypeCom = self:AsyncTypeCom(vNode)
-	nAsyncTypeCom:setSetAsync(vNode, function()
+	return self:deferType(vNode, function(vOut)
 		local nTypeSet = self:HashableTypeSet()
 		for i=1, nLen do
 			local nItem = self:getSpaceManager():spaceToMustType(vNode, l[i])
-			if AsyncTypeCom.is(nItem) then
-				nTypeSet:putSet(nItem:getSetAwait())
-			else
-				nItem:foreachAwait(function(vAtom)
-					nTypeSet:putAtom(vAtom)
-				end)
-			end
+			nTypeSet:putSet(nItem:getSetAwait())
 		end
-		return nTypeSet
+		return vOut:mergeMembersAwait(nTypeSet)
 	end)
-	return nAsyncTypeCom
 end
 
 function TypeManager:buildOneOf(vNode:clazz.IBaseNode, vTable:clazz.USpaceAny):Ret(clazz.Struct)
@@ -408,12 +400,12 @@ function TypeManager:_buildTypedObject@<TWhat>(vNode:clazz.IBaseNode, vTable:cla
 	const nIsOneOf = vWhat == "oneof"
 	const nUseSealTable = getmetatable(vTable)
 	const nNewObject = nIsInterface and Interface.new(self, vNode) or Struct.new(self, vNode)
-	nNewObject:buildInKeyAsync(vNode, function()
+	nNewObject:define(function()
 		local nIndependentList:List(clazz.UMustType) = {}
 		local nFinalKeyTypeSet = self:HashableTypeSet()
 		local nFinalValueDict = {} @ Dict(clazz.IAtomType, clazz.UMustType)
 		if nUseSealTable then
-			const nType = self:getSpaceManager():spaceToMustType(vNode, vTable):checkAtomUnion()
+			const nType = self:getSpaceManager():spaceToMustType(vNode, vTable):getTypeAwait()
 			if not SealTable.is(nType) then
 				error(vNode:toExc("struct or interface can only take SealTable or table without metatable as first arg"))
 			end
@@ -439,7 +431,7 @@ function TypeManager:_buildTypedObject@<TWhat>(vNode:clazz.IBaseNode, vTable:cla
 				const nValueType = self:getSpaceManager():spaceToMustType(vNode, nValue)
 				const nKeyType = self:getSpaceManager():spaceToMustType(vNode, nKey)
 				nIndependentList[#nIndependentList + 1] = nKeyType
-				nKeyType:checkAtomUnion():foreach(function(vAtomType)
+				nKeyType:getTypeAwait():foreach(function(vAtomType)
 					nFinalKeyTypeSet:putAtom(vAtomType)
 					if nIsOneOf then
 						if not vAtomType:isSingleton() then
@@ -456,32 +448,31 @@ function TypeManager:_buildTypedObject@<TWhat>(vNode:clazz.IBaseNode, vTable:cla
 				end)
 			end
 		end
-		return nFinalKeyTypeSet, function(vKeyAtomUnion)
-			const nAutoNextKey = (nUseSealTable or nIsOneOf) and vKeyAtomUnion or false
-			if vMetaEventDict then
-				const nNewEventCom = self:makeMetaEventCom(nNewObject)
-				const nEventToType:Dict(String, clazz.UMustType) = {}
-				for k,v in pairs(vMetaEventDict) do
-					if type(k) ~= "string" then
-						error(vNode:toExc("meta event must be string"))
-					end
-					nEventToType[k @> String] = self:getSpaceManager():spaceToMustType(vNode, v)
+		const nKeyAtomUnion = nNewObject:publishKeysAwait(nFinalKeyTypeSet)
+		const nAutoNextKey = (nUseSealTable or nIsOneOf) and nKeyAtomUnion or false
+		if vMetaEventDict then
+			const nNewEventCom = self:makeMetaEventCom(nNewObject)
+			const nEventToType:Dict(String, clazz.UMustType) = {}
+			for k,v in pairs(vMetaEventDict) do
+				if type(k) ~= "string" then
+					error(vNode:toExc("meta event must be string"))
 				end
-				nNewEventCom:initByEventDict(vNode, nEventToType)
-				---------------------------------------------------------
-				--- TODO TODO TODO TODO
-				-- TODO define __Next as a meta event in somewhere ????
-				---------------------------------------------------------
-				const nNextKey = nEventToType.__Next or nAutoNextKey or false
-				nNewObject:lateInit({}, nFinalValueDict, nNextKey, nNewEventCom)
-			else
-				nNewObject:lateInit({}, nFinalValueDict, nAutoNextKey, false)
+				nEventToType[k @> String] = self:getSpaceManager():spaceToMustType(vNode, v)
 			end
-			nNewObject:lateCheck()
-			if #nIndependentList > 0 then
-				if not self:typeCheckIndependent(nIndependentList, vKeyAtomUnion) then
-					error(vNode:toExc("Object's key must be independent"))
-				end
+			nNewEventCom:initByEventDict(vNode, nEventToType)
+			---------------------------------------------------------
+			--- TODO TODO TODO TODO
+			-- TODO define __Next as a meta event in somewhere ????
+			---------------------------------------------------------
+			const nNextKey = nEventToType.__Next or nAutoNextKey or false
+			nNewObject:lateInit({}, nFinalValueDict, nNextKey, nNewEventCom)
+		else
+			nNewObject:lateInit({}, nFinalValueDict, nAutoNextKey, false)
+		end
+		nNewObject:lateCheck()
+		if #nIndependentList > 0 then
+			if not self:typeCheckIndependent(nIndependentList, nKeyAtomUnion) then
+				error(vNode:toExc("Object's key must be independent"))
 			end
 		end
 	end)
@@ -630,7 +621,7 @@ end
 function TypeManager:convertFunctionToTemplateLambda(vFunc:AnyFunction):Ret(clazz.PolyLambda, clazz.ParamInfo)
 	const nInfo = debug.getinfo(vFunc)
 	return function(vTupleBuilder)
-		const ok, exc = pcall(vFunc, table.unpack(vTupleBuilder:buildNowaitPolyArgs()))
+		const ok, exc = pcall(vFunc, table.unpack(vTupleBuilder:boundPolyArgsAwait()))
 		const nNode = vTupleBuilder:getNode()
 		if ok then
 			return self:getSpaceManager():spaceToMustType(nNode, exc)
@@ -658,7 +649,7 @@ end
 function TypeManager:typeCheckIndependent(vList:IList(clazz.UMustType), vFinalType:clazz.UAtomUnion):Ret(Boolean)
 	local nLeftCount = 0
 	for k,v in ipairs(vList) do
-		v:checkAtomUnion():foreach(function(_)
+		v:getTypeAwait():foreach(function(_)
 			nLeftCount = nLeftCount + 1
 		end)
 	end
@@ -720,9 +711,8 @@ function TypeManager:intersectReduceType(vNode:clazz.IBaseNode, vList:IList(claz
 	if #vList == 1 then
 		return nFirst
 	end
-	const nAsyncTypeCom = self:AsyncTypeCom(vNode)
-	nAsyncTypeCom:setTypeAsync(vNode, function()
-		local nFinalType = nFirst:checkAtomUnion()
+	return self:deferType(vNode, function(_)
+		local nFinalType = nFirst:getTypeAwait()
 		for i=2, #vList do
 			const nCurType = vList[i]!
 			const nInterType = self:resolveIntersect(nFinalType, nCurType):getType()
@@ -737,7 +727,6 @@ function TypeManager:intersectReduceType(vNode:clazz.IBaseNode, vList:IList(claz
 		end
 		return nFinalType
 	end)
-	return nAsyncTypeCom
 end
 
 function TypeManager:makePair(vLeft:clazz.IAtomType, vRight:clazz.IAtomType):Ret(Integer)
@@ -798,7 +787,7 @@ end
 
 function TypeManager:literal2Primitive(vType:clazz.UAtomUnion):Ret(clazz.UAtomUnion)
 	if BooleanLiteral.is(vType) then
-		return self.type.Boolean:checkAtomUnion()
+		return self.type.Boolean:getTypeAwait()
 	elseif FloatLiteral.is(vType) then
 		return self.type.Number
 	elseif IntegerLiteral.is(vType) then

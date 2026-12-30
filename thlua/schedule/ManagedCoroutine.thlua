@@ -35,6 +35,29 @@ function ManagedCoroutine.current():Ret(OrNil(clazz.ManagedCoroutine))
 	return running[coroutine.running()]
 end
 
+-- A synchronous region belongs to the calling thread, including when the
+-- caller is outside a checker or enters a different ScheduleManager.
+const noYield = {} @ Dict(Thread, True)
+
+function ManagedCoroutine.withoutYield@<T>(body:Fn():Ret(T)):Ret(T)
+	const co = coroutine.running()
+	const previous = noYield[co]
+	noYield[co] = true
+	const ok, result = pcall(body)
+	noYield[co] = previous
+	if not ok then error(result, 0) end
+	return result
+end
+
+function ManagedCoroutine.isYieldForbidden():Ret(Boolean)
+	return noYield[coroutine.running()] == true
+end
+
+-- Check before registering a waiter, and again at the suspension boundary.
+function ManagedCoroutine.checkYieldAllowed()
+	assert(not ManagedCoroutine.isYieldForbidden(), "ready type operation has an unresolved dependency")
+end
+
 function ManagedCoroutine:getFailure()
 	return self._cause
 end
@@ -60,6 +83,7 @@ end
 
 function ManagedCoroutine:suspend(stay:Boolean)
 	self:checkCancelled()
+	ManagedCoroutine.checkYieldAllowed()
 	assert(ManagedCoroutine.current() == self and coroutine.isyieldable(), "cannot suspend outside this task")
 	self._state = stay and "yield" or "wait"
 	coroutine.yield()
@@ -69,12 +93,14 @@ end
 -- The owner's wait hook can veto the subscription (e.g. a ready operation).
 function ManagedCoroutine:beforeWait(future:Truth)
 	self:checkCancelled()
+	ManagedCoroutine.checkYieldAllowed()
 	assert(ManagedCoroutine.current() == self and coroutine.isyieldable(), "Future needs a yieldable task")
 	const before = self._beforeWait
 	if before then before(future) end
 end
 
 function ManagedCoroutine:waitForFuture(detach:Fn())
+	ManagedCoroutine.checkYieldAllowed()
 	self._detach = detach
 	self:suspend(false)
 end
@@ -93,6 +119,8 @@ function ManagedCoroutine:step():Ret(State)
 	running[co] = self
 	const ok, err = coroutine.resume(co)
 	running[co] = nil
+	-- A bare yield can bypass the protected call's normal unwinding.
+	noYield[co] = nil
 	if self._cancel then
 		self._state = "cancelled"
 		if not ok and err ~= self._cancel then

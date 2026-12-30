@@ -43,7 +43,7 @@ function AutoHolder:assignDeduceTypeAsync(vContext:clazz.AssignContext, vNode:cl
 	assert(not self._assignNode, "async type has setted")
 	self._assignNode = vNode
 	self._task:runAsync(function()
-		const nResultType = vFn():checkAtomUnion()
+		const nResultType = vFn():getTypeAwait()
 		self._resultType = nResultType
 		const nTerm = vContext:RefineTerm(nResultType)
 		self._term = nTerm
@@ -51,12 +51,8 @@ function AutoHolder:assignDeduceTypeAsync(vContext:clazz.AssignContext, vNode:cl
 	end)
 end
 
-function AutoHolder:foreachAwait(vFunc)
-	self:checkAtomUnion():foreach(vFunc)
-end
-
 function AutoHolder:isNever():Ret(Boolean)
-	return self:checkAtomUnion():isNever()
+	return self:getTypeAwait():isNever()
 end
 
 return AutoHolder

@@ -58,7 +58,7 @@ function OpenFunction:lateInitFromMapGuard(vMapObject:clazz.Interface)
 			nTerm:foreach(function(vType, vCase)
 				vContext:withCase(vCase, function()
 					for nMapType, nGuardType in pairs(vMapObject:getValueDict()) do
-						nGuardType = nGuardType:checkAtomUnion():notnilType()
+						nGuardType = nGuardType:getTypeAwait():notnilType()
 						if vType:intersectSome(nGuardType) then
 							const nGuardCase = VariableCase.new()
 							nGuardCase:put_and(nTerm:attachImmutVariable(), nGuardType)
@@ -82,7 +82,7 @@ function OpenFunction:lateInitFromIsGuard(vType:clazz.USpaceAny)
 	const nTrue = self._typeManager.type.True
 	const nFalse = self._typeManager.type.False
 	const nFn:clazz.OpenCaller = function(vStack, vTermTuple)
-		const nGuardType = self._typeManager:getSpaceManager():spaceToMustType(self._node, vType):checkAtomUnion()
+		const nGuardType = self._typeManager:getSpaceManager():spaceToMustType(self._node, vType):getTypeAwait()
 		assert(TermTuple.isFixed(vTermTuple), "guard function can't take auto term")
 		return vStack:withOnePushContext(vStack:getNode(), function(vContext)
 			const nTerm = vTermTuple:get(vContext, 1)

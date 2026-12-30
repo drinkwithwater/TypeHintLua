@@ -183,7 +183,7 @@ function CodeRuntime:startCheck(vRootFileUri:String, vUseProfile:OrNil(Boolean))
 	self._stackManager=StackManager.new(self)
 	self._spaceManager=SpaceManager.new(self)
 	const nRootSpace = self._spaceManager:initRootSpace()
-	self._stackManager:initRootFn(function()
+	self._stackManager:initRootFn(function(vFn)
 		self._typeManager:lateInit()
 		self._globalTable = native.make(self)
 		self:buildSimpleGlobal(nRootSpace)
@@ -196,11 +196,10 @@ function CodeRuntime:startCheck(vRootFileUri:String, vUseProfile:OrNil(Boolean))
 				self._typeManager:lateInitStringLib(nRetType)
 			end
 		end
-		return function()
-			self:pcallForReady(self._rootNode, function()
-				self:_cacheLoadFile(self._rootNode, vRootFileUri)
-			end)
-		end
+		vFn:beginBodyAwait(false, false)
+		self:pcallForReady(self._rootNode, function()
+			self:_cacheLoadFile(self._rootNode, vRootFileUri)
+		end)
 	end)
 	return self._scheduleManager:startSchedule()
 end
@@ -365,14 +364,14 @@ function CodeRuntime:buildSimpleGlobal(vRootSpace:clazz.LetSpace)
 			self._searchPath = vPath
 		end, "setPath")
 		nGlobal.foreachPair=nSpaceManager:BuiltinFn(function(vNode, vObject, vFunc)
-			const nObject = self._spaceManager:spaceToMustType(vNode, vObject):checkAtomUnion()
+			const nObject = self._spaceManager:spaceToMustType(vNode, vObject):getTypeAwait()
 			const d = nObject:copyValueDict(nObject)
 			for k,v in pairs(d) do
 				vFunc(k,v)
 			end
 		end, "foreachPair")
 		nGlobal.literal=nSpaceManager:BuiltinFn(function(vNode, vType)
-			vType = self._spaceManager:spaceToMustType(vNode, vType):checkAtomUnion()
+			vType = self._spaceManager:spaceToMustType(vNode, vType):getTypeAwait()
 			if vType:isUnion() then
 				return nil
 			else

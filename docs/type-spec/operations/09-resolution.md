@@ -19,9 +19,9 @@
 
 表中事件次序是当前调度器对这两个输入的观察。语义只要求已发布的结果有依据，不要求每个构造都产生中间可观察的停顿。特别是 `AutoHolder` 会直接等最终类型，不必先发布单独的集合。
 
-[BaseTypeCom](../../../thlua/space/BaseTypeCom.thlua) 在构造时就分配编号。[AsyncTypeCom](../../../thlua/space/AsyncTypeCom.thlua) 的 `getSetAwait()` 与 `checkAtomUnion()` 分别等待成员集合与规范化结果，两个事件可以先后完成。已得到一个正编号，甚至已能枚举原子，都不足以判定最终类型已可用。
+[BaseTypeCom](../../../thlua/space/BaseTypeCom.thlua) 在构造时就分配编号。[AsyncTypeCom](../../../thlua/space/AsyncTypeCom.thlua) 的 `getSetAwait()` 与 `getTypeAwait()` 分别等待成员集合与最终类型，两个事件可以先后完成。`mergeMembersAwait` 归并完成后，构造任务还可用局部变量保存候选类型，继续执行检查。已得到一个正编号，甚至已能枚举原子，都不足以判定最终类型已可用。
 
-结构对象还有各自的依赖。[TypedObject](../../../thlua/type/object/TypedObject.thlua) 发布字段描述时复制键值映射，查询某个键时仍可能对相应值调用 `checkAtomUnion()`。同一个原子已经可用和比较它所需的字段关系已经可用，是两项观察。
+结构对象还有各自的依赖。[TypedObject](../../../thlua/type/object/TypedObject.thlua) 先发布键类型，再发布包含键值映射副本的对象描述。查询某个键时仍可能对相应值调用 `getTypeAwait()`。同一个原子已经可用和比较它所需的字段关系已经可用，是两项观察。
 
 ## 分开记录事实和失败
 
@@ -48,7 +48,7 @@
 
 区分三个容易混淆的返回值。`tryResolveType` 的 `false` 表示尚无结果。`IntersectionResult:getType()` 的 `false` 表示已确认非空但没有精确结果类型。已证明相交部分为空时，返回的是类型对象 `Never`。详见[交集协议](06-intersection.md)。普通查询的失败或异常不能按其中任意一种成功结果处理。
 
-当前 [ScheduleManager](../../../thlua/schedule/ScheduleManager.thlua) 的 `withoutWaiting` 按协程记录嵌套深度，离开时恢复原状态，包括异常退出。处于该范围的 SealTask 即使安排了提示任务，也不会为此主动让出执行权。[ScheduleEvent](../../../thlua/schedule/ScheduleEvent.thlua) 已完成时允许读取，尚未完成时检查禁等状态和调用任务。允许等待也不代表任意协程都可挂起。
+当前 [ScheduleManager](../../../thlua/schedule/ScheduleManager.thlua) 的 `withoutWaiting@<T>` 委托给 [ManagedCoroutine](../../../thlua/schedule/ManagedCoroutine.thlua) 的 `withoutYield@<T>`。每层调用都保存并恢复当前线程的状态，包括异常退出。处于该范围的 SealTask 即使安排了提示任务，也不会为此主动让出执行权。已完成的事件和 Future 允许读取，尚未完成时在登记读者前检查。受管协程还会在主动让位和挂起等待前检查。
 
 ## 等待与递归的区别
 

@@ -40,19 +40,30 @@ function.nocheck BaseTypeCom:getSetAwait():Ret(clazz.FrozenTypeSet)
 	error("not implement")
 end
 
-function BaseTypeCom:checkAtomUnion():Ret(clazz.UAtomUnion)
+function BaseTypeCom:getTypeAwait():Ret(clazz.UAtomUnion)
 	if not self._resultType then
 		self._resultBuildEvent:wait()
 	end
 	return (assert(self._resultType, "result type not setted"))
 end
 
+-- Compatibility for existing Lua callers.
+function BaseTypeCom:checkAtomUnion():Ret(clazz.UAtomUnion)
+	return self:getTypeAwait()
+end
+
 function BaseTypeCom:mayRecursive():Ret(Boolean)
 	return self._mayRecursive
 end
 
+-- Prefer normalized atoms when available, otherwise use just the members.
 function BaseTypeCom:foreachAwait(vFunc:Fn(clazz.IAtomType))
-	error("not implement")
+	const nResult = self._resultType
+	if nResult then
+		nResult:foreach(vFunc)
+	else
+		self:getSetAwait():foreach(vFunc)
+	end
 end
 
 function BaseTypeCom:assumeIncludeAll(vAssumeSet, vRight, vSelfType)
@@ -111,11 +122,11 @@ function BaseTypeCom:assumeIntersectSome(vAssumeSet, vRight)
 end
 
 function BaseTypeCom:intersectAtom(vRightType)
-	return self:checkAtomUnion():intersectAtom(vRightType)
+	return self:getTypeAwait():intersectAtom(vRightType)
 end
 
 function BaseTypeCom:findCoveringAtom(vRightType)
-	return self:checkAtomUnion():findCoveringAtom(vRightType)
+	return self:getTypeAwait():findCoveringAtom(vRightType)
 end
 
 function BaseTypeCom:containsAtom(vRightType)
@@ -127,7 +138,7 @@ function BaseTypeCom:includeAtom(vRightType)
 end
 
 function BaseTypeCom:intersectResult(vRight)
-	return self:checkAtomUnion():intersectResult(vRight)
+	return self:getTypeAwait():intersectResult(vRight)
 end
 
 function BaseTypeCom:includeAll(vRight)
@@ -135,7 +146,7 @@ function BaseTypeCom:includeAll(vRight)
 end
 
 function BaseTypeCom:safeIntersect(vRight)
-	return self:checkAtomUnion():safeIntersect(vRight)
+	return self:getTypeAwait():safeIntersect(vRight)
 end
 
 function BaseTypeCom:intersectSome(vRight)

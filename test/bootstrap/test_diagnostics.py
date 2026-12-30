@@ -10,6 +10,7 @@ from unittest.mock import patch
 from bootstrap.scripts.common import CONFIG, ROOT, decode, git, read
 from bootstrap.scripts.diagnostics import classify, delta, ordered, parse_check, variants
 from bootstrap.scripts.inventory import audit, compile_modules, coverage, coverage_policy, inventory
+from bootstrap.scripts.suite import comparison_digest
 
 
 def process(data, code=1, err=""):
@@ -88,7 +89,14 @@ class SelfCheckTests(unittest.TestCase):
             for compiler in ("stable", "dev"):
                 with self.subTest(source=source, compiler=compiler):
                     self.assertEqual(coverage_policy(self.lock, source, compiler), self.policy)
-        self.assertFalse(read(CONFIG / "baselines/compatibility.json")["devOnly"])
+
+    def test_only_stackful_builders_require_dev(self):
+        reviews = read(CONFIG / "baselines/compatibility.json")["devOnly"]
+        name = "integration.test_future.FutureTests.test_stackful_builders"
+        stable = dict(id=name, status="PASS", expected="stackful", actual="no withoutYield")
+        dev = dict(stable, actual="stackful")
+        self.assertEqual(set(reviews), {name})
+        self.assertEqual(reviews[name]["sha256"], comparison_digest(stable, dev))
 
     def test_invalid_coverage_changes_are_rejected(self):
         for key, names in (("add", ["x", "x"]), ("add", ["thlua/boot.lua"]), ("remove", ["unknown"])):

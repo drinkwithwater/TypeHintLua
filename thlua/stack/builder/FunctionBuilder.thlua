@@ -144,7 +144,7 @@ function FunctionBuilder:_buildInnerFn():Ret(Union(clazz.AutoFunction, clazz.Sea
 	const nFnMaker = function(vPolyTuple:OrFalse(clazz.TupleBuilder)):Ret(clazz.AutoFunction)
 		const nAutoFn = self._stack:newAutoFunction(nNode, self._lexBranchCase)
 		const nNewStack = nAutoFn:getBuildStack()
-		nAutoFn:initAsync(function()
+		nAutoFn:setBuilder(function()
 			const nPolyArgNum:Integer = vPolyTuple and vPolyTuple:getArgNum() or 0
 			const nPolyArgList:List(clazz.UAtomUnion) = vPolyTuple and vPolyTuple:buildPolyArgs() or {}
 			const _, nGenParam, nSuffixHint, nGenFunc = self._parRetMaker(nNewStack, nPolyArgNum, nPolyArgList)
@@ -162,27 +162,26 @@ function FunctionBuilder:_buildInnerFn():Ret(Union(clazz.AutoFunction, clazz.Sea
 				end
 			end
 			const nRetTuples = nHintRetTuples or nCastRet or (not self._hasRetSome and self._typeManager:VoidRetTuples(self._node))
-			return nParTuple, nRetTuples, function()
-				if self._nocheck then
-					if not nParTuple or not nRetTuples then
-						error(self._node:toExc("nocheck function can't take auto return or auto parameter"))
-					end
-					return nParTuple, nRetTuples
-				else
-					const nRetTermTuple, nErrType = nGenFunc(nNewStack:unpackPolyArgs())
-					const nParTuple = nParTuple or nParTermTuple:checkTypeTuple(true)
-					if not nParTuple then
-						nNewStack:inplaceOper():error("auto parameter deduce failed")
-						error(self._node:toExc("auto parameter deduce failed"))
-					end
-					const nRetTuples = nRetTuples or self._typeManager:SingleRetTuples(self._node, nRetTermTuple:checkTypeTuple(), nErrType)
-					if not nRetTuples then
-						-- TODO, this case never happen, thinking how return deduce failed?
-						nNewStack:inplaceOper():error("auto return deduce failed")
-						error(self._node:toExc("auto return deduce failed"))
-					end
-					return nParTuple, nRetTuples
+			nAutoFn:beginBodyAwait(nParTuple, nRetTuples)
+			if self._nocheck then
+				if not nParTuple or not nRetTuples then
+					error(self._node:toExc("nocheck function can't take auto return or auto parameter"))
 				end
+				return nParTuple, nRetTuples
+			else
+				const nRetTermTuple, nErrType = nGenFunc(nNewStack:unpackPolyArgs())
+				const nParTuple = nParTuple or nParTermTuple:checkTypeTuple(true)
+				if not nParTuple then
+					nNewStack:inplaceOper():error("auto parameter deduce failed")
+					error(self._node:toExc("auto parameter deduce failed"))
+				end
+				const nRetTuples = nRetTuples or self._typeManager:SingleRetTuples(self._node, nRetTermTuple:checkTypeTuple(), nErrType)
+				if not nRetTuples then
+					-- TODO, this case never happen, thinking how return deduce failed?
+					nNewStack:inplaceOper():error("auto return deduce failed")
+					error(self._node:toExc("auto return deduce failed"))
+				end
+				return nParTuple, nRetTuples
 			end
 		end)
 		return nAutoFn
@@ -334,7 +333,7 @@ function FunctionBuilder:_buildClass():Ret(Union(clazz.ClassFactory, clazz.SealP
 			end
 			local nExtendsTable:OrFalse(clazz.ClassTable) = false
 			if nExtendsArg then
-				const nType = nExtendsArg:checkAtomUnion()
+				const nType = nExtendsArg:getTypeAwait()
 				if nType:isUnion() then
 					error(self._node:toExc("base class can't be union"))
 				end
@@ -350,7 +349,7 @@ function FunctionBuilder:_buildClass():Ret(Union(clazz.ClassFactory, clazz.SealP
 			end
 			local nImplementsInterface = nExtendsTable and nExtendsTable:getInterface() or self._typeManager.type.AnyObject
 			if nImplementsArg then
-				const nType = nImplementsArg:checkAtomUnion()
+				const nType = nImplementsArg:getTypeAwait()
 				if nType:isUnion() then
 					error(self._node:toExc("interface can't be union"))
 				end
@@ -376,28 +375,27 @@ function FunctionBuilder:_buildClass():Ret(Union(clazz.ClassFactory, clazz.SealP
 			return nExtends, nImplements
 		end)
 		-- 3. init factory
-		nFactory:initAsync(function()
-			const nClassTable = nFactory:waitClassTable()
+		nFactory:setBuilder(function()
+			const nClassTable = nFactory:getClassTableAwait()
 			const nParTermTuple = nGenParam(false, nNewStack:unpackPolyArgs())
 			const nParTuple = nParTermTuple:checkTypeTuple()
 			const nRetTuples = self._typeManager:SingleRetTuples(self._node, self._typeManager:TypeTuple(self._node, {nClassTable}), nil)
-			return nParTuple, nRetTuples, function()
-				nGenFunc(nNewStack:unpackPolyArgs())
-				const nParTuple = nParTuple or nParTermTuple:checkTypeTuple(true)
-				if not nParTuple then
-					nNewStack:inplaceOper():error("auto parameter deduce failed")
-					error(self._node:toExc("auto parameter deduce failed"))
-				end
-				nClassTable:onBuildFinish()
-				return nParTuple, nRetTuples
+			nFactory:beginBodyAwait(nParTuple, nRetTuples)
+			nGenFunc(nNewStack:unpackPolyArgs())
+			const nParTuple = nParTuple or nParTermTuple:checkTypeTuple(true)
+			if not nParTuple then
+				nNewStack:inplaceOper():error("auto parameter deduce failed")
+				error(self._node:toExc("auto parameter deduce failed"))
 			end
+			nClassTable:onBuildFinish()
+			return nParTuple, nRetTuples
 		end)
 		return nFactory
 	end
 	if not nPolyParInfo then
 		const nFactory = nFnMaker(false)
 		nRefer:setAssignAsync(self._node, function()
-			return nFactory:waitClassTable()
+			return nFactory:getClassTableAwait()
 		end)
 		self._stack:getSealStack():scheduleSealType(nFactory)
 		return nFactory
@@ -408,7 +406,7 @@ function FunctionBuilder:_buildClass():Ret(Union(clazz.ClassFactory, clazz.SealP
 		const nTemplateCom = self._typeManager:buildTemplateWithParNum(self._node, function(vTupleBuilder)
 			const nFactory = nPolyFn:noCtxCastPoly(self._node, vTupleBuilder)
 			assert(ClassFactory.is(nFactory), self._node:toExc("class factory's poly must return factory type"))
-			return nFactory:waitClassTable()
+			return nFactory:getClassTableAwait()
 		end, nPolyParInfo)
 		nRefer:setAssignAsync(self._node, function()
 			return nTemplateCom

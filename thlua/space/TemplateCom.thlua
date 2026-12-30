@@ -16,18 +16,16 @@ end
 
 function TemplateCom:cacheCall(vNode:clazz.IBaseNode, vTupleBuilder:clazz.TupleBuilder):Ret(clazz.AsyncTypeCom)
 	vTupleBuilder:argsMatch(vNode, self._paramInfo)
-	const nAsyncTypeCom = self._typeManager:AsyncTypeCom(vNode)
-	nAsyncTypeCom:setTypeAsync(vNode, function()
-		const nKey = vTupleBuilder:calcNowaitPolyArgHash()
+	return self._typeManager:deferType(vNode, function(vOut)
+		const nKey = vTupleBuilder:boundPolyArgHashAwait()
 		const nValue = self._cache[nKey]
 		if not nValue then
-			self._cache[nKey] = nAsyncTypeCom
+			self._cache[nKey] = vOut
 			return self._func(vTupleBuilder)
 		else
 			return nValue
 		end
 	end)
-	return nAsyncTypeCom
 end
 
 return TemplateCom

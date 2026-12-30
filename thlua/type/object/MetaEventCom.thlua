@@ -108,7 +108,7 @@ function MetaEventCom:initByTable(vContext:clazz.ApplyContext, vMetaTable:Union(
 	if nLenField then
 		self._uopLen = nManager.type.Integer
 		-- TODO, use fn's ret in the future
-		-- self._uopLen = nLenField.typeFn:getRetTuples():getFirstType():checkAtomUnion()
+		-- self._uopLen = nLenField.typeFn:getRetTuples():getFirstType():getTypeAwait()
 	end
 	-- 3. build other
 	-- 1) __tostring
@@ -124,7 +124,7 @@ const function buildFieldFromAllType(vEvent:String, vTypeFn:OrNil(clazz.UMustTyp
 	if not vTypeFn then
 		return nil
 	end
-	vTypeFn = vTypeFn:checkAtomUnion()
+	vTypeFn = vTypeFn:getTypeAwait()
 	if not TypedFunction.is(vTypeFn) then
 		error("meta field "..vEvent.." must be single type-function")
 	else
@@ -146,7 +146,7 @@ function MetaEventCom:initByEventDict(vNode:clazz.IBaseNode, vActionDict:Dict(St
 	-- 2. build uop
 	local nLenType = vActionDict["__len"]
 	if nLenType then
-		nLenType = nLenType:checkAtomUnion()
+		nLenType = nLenType:getTypeAwait()
 		if not nManager.type.Integer:includeAll(nLenType) then
 			error("len type must be subtype of Integer")
 		end

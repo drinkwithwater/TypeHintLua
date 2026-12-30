@@ -56,7 +56,7 @@ end))
 | 直接给 Integer，再给 D | 两次结果都为 Integer。当前保留两项登记 | 两次均得整数签名，实测复用原函数对象 |
 | 另给 String | 本例没有该步 | 形参与返回均为 String |
 
-[TupleBuilder](../../../thlua/tuple/TupleBuilder.thlua) 的 `calcNowaitPolyArgHash` 用实参组件的有序局部编号。转换名字引用时，[spaceToMustType](../../../thlua/space/SpaceManager.thlua) 仍可能等待名字绑定，不能由方法名推断绝无等待。[TypedPolyFunction:makeFn](../../../thlua/type/func/TypedPolyFunction.thlua) 使用 `calcPolyArgHash`，取键前先解析实参。[SealPolyFunction](../../../thlua/type/func/SealPolyFunction.thlua) 也使用后一入口，本组仅实测 TypedPolyFunction。构造时机和键的形式是实现观察。分开核对实参就绪前不能提前取得答案、就绪后的字段与完整单项签名，才能判断本例的语义。
+[TupleBuilder](../../../thlua/tuple/TupleBuilder.thlua) 的 `boundPolyArgHashAwait` 用实参组件的有序局部编号。转换名字引用时，[spaceToMustType](../../../thlua/space/SpaceManager.thlua) 可能等待名字绑定，取键无需等到最终类型发布。[TypedPolyFunction:makeFn](../../../thlua/type/func/TypedPolyFunction.thlua) 使用 `calcPolyArgHash`，取键前先解析实参。[SealPolyFunction](../../../thlua/type/func/SealPolyFunction.thlua) 也使用后一入口，本组仅实测 TypedPolyFunction。构造时机和键的形式是实现观察。分开核对实参就绪前不能提前取得答案、就绪后的字段与完整单项签名，才能判断本例的语义。
 
 ### 环境隔离和输入限制
 

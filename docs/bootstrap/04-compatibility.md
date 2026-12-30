@@ -28,7 +28,7 @@
 
 ## 已审查的版本差异
 
-003 的 [compatibility.json](../../bootstrap/baselines/compatibility.json) 中 `devOnly` 为空。当前双版本比较要求两边的完整回归均符合各自的正式预期，逐项复核 `unchanged-pass` 与 `unchanged-gap`。同代工具链仍需分别运行全部检查。
+003 晋升时清空了 `devOnly`。当前 [compatibility.json](../../bootstrap/baselines/compatibility.json) 只登记新增的 [test_stackful_builders](../../test/integration/test_future.py)。003 缺少 `ManagedCoroutine.withoutYield`，实测输出 `no withoutYield`。Dev 必须跑完[顺序构造测试](../../test/integration/fixtures/stackful.lua)并输出 `stackful`。测试通过工具链锁中的二进制摘要识别 003。其余测试仍逐项复核 `unchanged-pass` 与 `unchanged-gap`。
 
 晋升前的对照在独立导出的 `b02ec772` 中使用 001 旧锁与 003 候选二进制。两代检查器在 CLI、LSP、Future、语言诊断和类型依赖失败等方面有 12 项已审核差异。可用 `git show b02ec772:bootstrap/baselines/compatibility.json` 查阅当时的 `devOnly`。复验这些差异须使用该提交的测试驱动与断言，见[晋升审查](audits/003.md)。这些登记只适用于当时的版本对。
 

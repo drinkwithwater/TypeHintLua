@@ -83,6 +83,8 @@ LPeg 解析规则位于 `thlua/code/ParseEnv.lua`。解析过程同时构造 AST
 
 **等待发生在受管任务内。** CLI 向检查结果登记回调，Rust 排空队列后读取结果。LSP 的外层任务用 `pwait()` 等待，类型任务用 `ScheduleEvent` 记录阶段依赖，也能等待外部 Future。任务失败会把原错交给未发布阶段的当前和后续读者。取消则逐个恢复本轮挂起任务，只允许同步清理。主检查完成后，编辑器还能通过 `lateSchedule()` 继续按需计算。详见[任务、等待和取消](scheduling.md)。
 
+**分阶段的类型构造共用一条 Lua 调用栈。** `TypeManager:deferType` 安排一次构造。`AsyncTypeCom:mergeMembersAwait` 先公开成员，归并后的候选类型可留在局部变量里继续校验，构造函数返回后才交付最终类型。对象键与字段描述、函数签名与函数体也分别有自己的就绪时点。直接等待类型阶段的方法保留 `Await` 后缀。需要保证同步完成的操作通过 `ManagedCoroutine.withoutYield@<T>` 在运行时约束整条调用链。
+
 标准库的特殊之处：`thlua/global/*.thlua` 通常返回一段声明文本，检查器再把文本交给 `CodeEnv`。用户工程的 `throot.thlua` 则通过提示中的 `setPath(...)` 配置依赖搜索路径，并以 `require` 指定检查入口；不要把仓库自己的 `throot.thlua` 当成通用工程模板。
 
 ### 类守卫、接口与转换的边界（已复现）

@@ -99,8 +99,8 @@ function native.make(vRuntime:clazz.CodeRuntime):Ret(clazz.AutoTable)
 				if nType1:isUnion() or nType2:isUnion() then
 					vContext:error("setmetatable can't take union type")
 				else
-					nType1 = nType1:checkAtomUnion()
-					nType2 = nType2:checkAtomUnion()
+					nType1 = nType1:getTypeAwait()
+					nType2 = nType2:getTypeAwait()
 					if SealTable.is(nType2) or OpenTable.is(nType2) then
 						nType2:setAssigned(vContext)
 						nType1:native_setmetatable(vContext, nType2)
@@ -151,11 +151,11 @@ function native.make(vRuntime:clazz.CodeRuntime):Ret(clazz.AutoTable)
 		next=nManager.builtin.next,
 		ipairs=native.metaNativeOpenFunction(nManager, function(vContext, vType)
 			const nTypeTuple = vType:meta_ipairs(vContext) or nManager:TypeTuple(vContext:getNode(), {nManager.builtin.inext, vType, nManager:Literal(0)})
-			vContext:pushFirstAndTuple(nTypeTuple:get(1):checkAtomUnion(), nTypeTuple)
+			vContext:pushFirstAndTuple(nTypeTuple:get(1):getTypeAwait(), nTypeTuple)
 		end),
 		pairs=native.metaNativeOpenFunction(nManager, function(vContext, vType)
 			const nTypeTuple = vType:meta_pairs(vContext) or nManager:TypeTuple(vContext:getNode(), {nManager.builtin.next, vType, nManager.type.Nil})
-			vContext:pushFirstAndTuple(nTypeTuple:get(1):checkAtomUnion(), nTypeTuple)
+			vContext:pushFirstAndTuple(nTypeTuple:get(1):getTypeAwait(), nTypeTuple)
 		end),
 		rawequal=native.fixedNativeOpenFunction(nManager, function(vContext, vTermTuple)
 			--self:argnum_warn(2, vTermTuple)
@@ -203,7 +203,7 @@ function native.make(vRuntime:clazz.CodeRuntime):Ret(clazz.AutoTable)
 						end
 						const nRepeatType = vTermTuple:getRepeatType()
 						if nRepeatType then
-							nTypeSet:putType(nRepeatType:checkAtomUnion())
+							nTypeSet:putType(nRepeatType:getTypeAwait())
 						end
 						const nFinalType = nManager:unifyAndBuild(nTypeSet)
 						if nRepeatType then

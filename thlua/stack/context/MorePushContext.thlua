@@ -30,7 +30,7 @@ function MorePushContext:pushFirstAndTuple(vFirstType:clazz.UAtomUnion, vTypeTup
 	if vTypeTuple then
 		const nRepeatType = vTypeTuple:getRepeatType()
 		if nRepeatType then
-			self._retRepTypeSet:putType(nRepeatType:checkAtomUnion())
+			self._retRepTypeSet:putType(nRepeatType:getTypeAwait())
 		end
 	end
 end
@@ -38,7 +38,7 @@ end
 function MorePushContext:pushRetTuples(vRetTuples:clazz.RetTuples)
 	self:raiseError(vRetTuples:getErrType())
 	vRetTuples:foreachWithFirst(function(vTypeTuple, vFirst)
-		self:pushFirstAndTuple(vFirst:checkAtomUnion(), vTypeTuple)
+		self:pushFirstAndTuple(vFirst:getTypeAwait(), vTypeTuple)
 	end)
 end
 
@@ -82,7 +82,7 @@ function MorePushContext:mergeReturn():Ret(clazz.UOpenReturn)
 		for _, nType1TupleCase in pairs(nRetList) do
 			const nTypeTuple = nType1TupleCase[3]
 			const nType = nTypeTuple and nTypeTuple:get(i) or self._typeManager.type.Nil
-			nTypeSet:putType(nType:checkAtomUnion())
+			nTypeSet:putType(nType:getTypeAwait())
 		end
 		const nTypeI = self._typeManager:unifyAndBuild(nTypeSet)
 		nTermList[i] = self:RefineTerm(nTypeI)
@@ -94,7 +94,7 @@ function MorePushContext:mergeReturn():Ret(clazz.UOpenReturn)
 		const nCase = nType1TupleCase[2]:copy()
 		const nTypeTuple = nType1TupleCase[3]
 		for i=2,nMaxLength do
-			const nType = nTypeTuple and nTypeTuple:get(i):checkAtomUnion() or self._typeManager.type.Nil
+			const nType = nTypeTuple and nTypeTuple:get(i):getTypeAwait() or self._typeManager.type.Nil
 			nCase:put_and(nTermList[i]!:attachImmutVariable(), nType)
 		end
 		nTypeCaseList[#nTypeCaseList + 1] = {
