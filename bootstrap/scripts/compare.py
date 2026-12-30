@@ -3,9 +3,9 @@ from datetime import datetime, timezone
 import shutil
 import subprocess
 
-from .common import (CONFIG, OUT, ROOT, git, read, require, sha, source_hash, source_names, write)
+from .common import OUT, ROOT, git, require, sha, source_hash, source_names, write
 from .diagnostics import check, delta
-from .inventory import audit, compile_modules, coverage, inventory
+from .inventory import audit, compile_modules, coverage, coverage_policy, inventory
 from .toolchain import build_hash, development, snapshot, stable
 
 
@@ -26,20 +26,19 @@ def copy_current(dest):
     return dest
 
 
-def observe(binary, root, lock, folder, strict=False, compile_all=True):
+def observe(binary, root, lock, folder, *, source, compiler, strict=False, compile_all=True):
     folder.mkdir(parents=True, exist_ok=False)
     rows = inventory(root)
-    identity = dict(binary=str(binary), sha256=sha(binary), sources=source_hash(root))
+    identity = dict(binary=str(binary), sha256=sha(binary), sources=source_hash(root),
+                    source=source, compiler=compiler)
     write(folder / "input.json", identity)
-    policy = read(CONFIG / "baselines/compatibility.json")
-    require(policy["schemaVersion"] == 1 and policy["revision"] == lock["revision"],
-            "stale coverage policy")
+    policy = coverage_policy(lock, source, compiler)
     result = dict(**identity, accepted=False)
     if compile_all:
         emitted = compile_modules(binary, root, rows, folder / "generated")
         write(folder / "compile.json", emitted)
         result["compile"] = emitted
-    diagnostics = check(binary, root, lock, strict)
+    diagnostics = check(binary, root, lock, source, strict)
     write(folder / "self-check.json", diagnostics)
     result["check"] = diagnostics
     observations = coverage(binary, root)
@@ -90,7 +89,7 @@ def matrix(folder, lock):
             print(f"{key}: {compiler} x S{source}", flush=True)
             try:
                 binary = baseline if not index else development(baseline)
-                row = observe(binary, root, lock, folder / key)
+                row = observe(binary, root, lock, folder / key, source=f"S{source}", compiler=compiler)
             except (ValueError, OSError, TypeError, KeyError, subprocess.SubprocessError) as exc:
                 row = dict(accepted=False, error=str(exc), kind="DIFF-07")
             cells[key] = row

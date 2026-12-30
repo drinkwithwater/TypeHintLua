@@ -228,13 +228,13 @@ local function cancel()
 	local runtime = require("thlua.TestCase").new(""):getRuntime()
 	local scheduler = runtime:getScheduleManager()
 	local facts = {callbacks = 0}
-	runtime:promiseMain("[test]"):next(function()
+	H.startCheck(runtime, function()
 		facts.callbacks = facts.callbacks + 1
 		facts.result = "completed"
 	end, function(reason)
 		facts.callbacks = facts.callbacks + 1
 		facts.result = tostring(reason.reason)
-	end):forget()
+	end)
 	facts.pending = not scheduler:isMainFinish()
 	scheduler:cancelSchedule()
 	require("luv").run()

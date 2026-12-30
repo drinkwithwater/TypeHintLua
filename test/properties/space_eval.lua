@@ -3,7 +3,6 @@ local H = require "goal.support"
 local TestCase = require "thlua.TestCase"
 local CodeEnv = require "thlua.code.CodeEnv"
 local json = require "thlua.server.json"
-local uv = require "luv"
 local f = assert(io.open("input.json", "r"))
 local input = json.decode(f:read("a"))
 f:close()
@@ -153,12 +152,7 @@ local function program(source, dep)
 			return old(name)
 		end
 	end
-	local complete, failure
-	rt:promiseMain("[test]"):next(function() complete = true end, function(reason)
-		failure = tostring(reason)
-	end):forget()
-	uv.run()
-	assert(complete, failure or "main not completed")
+	H.runCheck(rt)
 	local errors = json.array({})
 	for file, list in pairs(rt:getAllDiagnostic()) do
 		for _, d in ipairs(list) do

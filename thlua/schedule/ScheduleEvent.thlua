@@ -1,19 +1,37 @@
 
+const ManagedCoroutine = require "thlua.schedule.ManagedCoroutine"
 const ScheduleEvent = {}
 ScheduleEvent.__index = ScheduleEvent
 
 (@let.clazz = import("thlua.class").clazz)
 
-function:class(clazz.ScheduleEvent) ScheduleEvent.new(vManager:clazz.ScheduleManager, vTask:OrFalse(clazz.ScheduleTask))
+function:class(clazz.ScheduleEvent) ScheduleEvent.new(vManager:clazz.ScheduleManager, vTask:OrFalse(clazz.TypeTask))
 	return setmetatable({.class
 		_scheduleManager=vManager,
 		_task=vTask,
-		_waitTaskList={}@OrFalse(List(clazz.ScheduleTask)),
+		_failure=nil @ OrNil(clazz.CoroutineFailure),
+		_cancel=nil @ OrNil(clazz.Cancelled),
+		_waitTaskList={}@OrFalse(List(clazz.TypeTask)),
 	}, ScheduleEvent)
 end
 
 function ScheduleEvent:isWaken()
-	return not self._waitTaskList
+	return not self._waitTaskList and not self._failure and not self._cancel
+end
+
+function ScheduleEvent:isPending()
+	return not not self._waitTaskList
+end
+
+-- EasyMap readers may create an event before its writer knows the key.
+function ScheduleEvent:claim(task:clazz.TypeTask)
+	const readers = assert(self._waitTaskList, "event already completed")
+	assert(not self._task, "event already has a producer")
+	self._task = task
+	task:trackEvent(self)
+	for _, reader in ipairs(readers) do
+		self._scheduleManager:checkRecursive(reader, task)
+	end
 end
 
 function ScheduleEvent:wait()
@@ -22,27 +40,59 @@ function ScheduleEvent:wait()
 		const nManager = self._scheduleManager
 		assert(not nManager:isWaitingForbidden(), "ready type operation has an unresolved dependency")
 		const nCurTask = assert(nManager:getTask(), "type resolution requires a registered checker task")
-		nWaitList[#nWaitList + 1] = nCurTask
+		assert(coroutine.isyieldable(), "type resolution needs a yieldable task")
 		const nDependTask = self._task
 		if nDependTask then
 			self._scheduleManager:checkRecursive(nCurTask, nDependTask)
 		end
+		nManager:checkCancelled()
 		nCurTask:triggerByEvent(self, true)
-		coroutine.yield()
+		nWaitList[#nWaitList + 1] = nCurTask
+		nCurTask:suspend(false)
+	end
+	const cancel = self._cancel
+	if cancel then error(cancel, 0) end
+	const cause = self._failure
+	if cause then
+		const current = ManagedCoroutine.current()
+		if current then current:propagate(cause) end
+		error(cause.reason, 0)
+	end
+end
+
+-- Remove both sides of every link before pushSchedule can yield.
+function ScheduleEvent:_takeWaiters():Ret(List(clazz.TypeTask))
+	const tasks = assert(self._waitTaskList)
+	self._waitTaskList = false
+	for _, task in ipairs(tasks) do task:triggerByEvent(self, false) end
+	return tasks
+end
+
+function ScheduleEvent:fail(cause:clazz.CoroutineFailure)
+	if self._waitTaskList then
+		self._failure = cause
+		for _, task in ipairs(self:_takeWaiters()) do
+			self._scheduleManager:pushFailure(task)
+		end
+	end
+end
+
+function ScheduleEvent:cancel(reason:clazz.Cancelled)
+	if self._waitTaskList then
+		self._cancel = reason
+		self:_takeWaiters()
 	end
 end
 
 function ScheduleEvent:wakeup()
+	self._scheduleManager:checkCancelled()
 	const nSelfTask = self._task
 	const nCurTask = self._scheduleManager:getTask()
 	if nSelfTask then
 		assert(nCurTask == self._task, "event must be waken up in it's own task "..tostring(nSelfTask:getNode()))
 	end
-	const nWaitList = self._waitTaskList
-	if nWaitList then
-		self._waitTaskList = false
-		for _, nTask in ipairs(nWaitList) do
-			nTask:triggerByEvent(self, false)
+	if self._waitTaskList then
+		for _, nTask in ipairs(self:_takeWaiters()) do
 			self._scheduleManager:pushSchedule(nTask)
 		end
 	end

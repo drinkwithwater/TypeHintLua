@@ -4,6 +4,26 @@ local HintTask = require "thlua.schedule.HintTask"
 local uv = require "luv"
 local H = {}
 
+-- Both bootstrap compilers run these probes in isolated directories.
+function H.startCheck(runtime, onFinish, onFail)
+	if runtime.startCheck then
+		runtime:startCheck("[test]"):callback(onFinish, onFail)
+	else
+		runtime:promiseMain("[test]"):next(onFinish, onFail):forget()
+	end
+end
+
+function H.runCheck(runtime)
+	local ready, failure
+	H.startCheck(runtime, function()
+		ready = true
+	end, function(reason)
+		failure = tostring(reason)
+	end)
+	uv.run()
+	assert(ready, failure or "checker did not finish initialization")
+end
+
 local function assertHealthy(runtime)
 	for file, diagnostics in pairs(runtime:getAllDiagnostic()) do
 		for _, diagnostic in ipairs(diagnostics) do
@@ -15,27 +35,20 @@ end
 
 function H.withTypes(body)
 	local runtime = TestCase.new(""):getRuntime()
-	local ready, failure
-	runtime:promiseMain("[test]"):next(function()
-		ready = true
-	end, function(reason)
-		failure = tostring(reason)
-	end):forget()
-	uv.run()
-	assert(ready, failure or "checker did not finish initialization")
+	H.runCheck(runtime)
 	assertHealthy(runtime)
 
 	local schedule = runtime:getScheduleManager()
 	local root = runtime:getRootNode()
 	local task = schedule:newHintTask(root)
-	local complete
+	local complete, failure
 	task:runAsync(function()
 		complete, failure = xpcall(function()
 			assert(HintTask.is(task) and schedule:getTask() == task)
 			body(runtime:getTypeManager(), root, runtime)
 		end, debug.traceback)
 	end)
-	-- The callback queue for promiseMain has closed. Drain all tasks spawned by the probe.
+	-- The main handle has closed. Drain all tasks spawned by the probe.
 	schedule:lateSchedule()
 	assert(complete, failure or "probe did not finish its dependencies")
 	assertHealthy(runtime)

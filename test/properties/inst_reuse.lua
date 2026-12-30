@@ -265,7 +265,6 @@ end
 -- Lua fragments come only from here. In particular no source is replayed.
 local function sealed(s, facts, trace)
 	local Case = require "thlua.TestCase"
-	local uv = require "luv"
 	local second = #s.values == 1 and "lua.left" or
 		(s.values[2] == "String" and "let.Copy(String)" or "let.Copy(Integer)")
 	local literal = s.values[2] == "String" and '"s"' or "2"
@@ -301,11 +300,8 @@ end)
 ]]
 	source = source:gsub("SECOND", second):gsub("LITERAL", literal)
 	local runtime = Case.new(source):getRuntime()
-	local ready, failure
-	runtime:promiseMain("[test]"):next(function() ready = true end,
-		function(reason) failure = tostring(reason) end):forget()
-	uv.run()
-	assert(ready and not runtime:isReadyFail(), failure or "sealed program did not finish")
+	H.runCheck(runtime)
+	assert(not runtime:isReadyFail(), "sealed program did not finish")
 	local diagnostics = json.array({})
 	for fileName, list in pairs(runtime:getAllDiagnostic()) do
 		for _, d in ipairs(list) do

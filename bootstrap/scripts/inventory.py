@@ -3,7 +3,7 @@ from collections import Counter
 from pathlib import Path, PurePosixPath
 import re
 
-from .common import (CONFIG, clean_output, decode, invoke, require, sha, source_names, write)
+from .common import (CONFIG, clean_output, decode, invoke, read, require, sha, source_names, write)
 from .diagnostics import path_of
 
 HOST = {"thlua.server.json", "thlua.server.stdio"}
@@ -73,14 +73,38 @@ def coverage(binary, root):
     return result
 
 
+def names_in(entries, group):
+    require(isinstance(entries, list) and all(isinstance(v, str) and v for v in entries)
+            and len(set(entries)) == len(entries), f"invalid coverage group {group}")
+    return set(entries)
+
+
+def coverage_policy(lock, source, compiler):
+    """Disk inputs follow the source snapshot. Loaded Lua modules follow the binary."""
+    policy = read(CONFIG / "baselines/compatibility.json")
+    require(policy["schemaVersion"] == 2 and policy["revision"] == lock["revision"],
+            "stale coverage policy")
+    require(source in ("S0", "S1") and compiler in ("stable", "dev"), "unknown matrix input")
+    apply = {"sources": source == "S1", "files": source == "S1", "modules": compiler == "dev"}
+    require(policy["changes"].keys() == apply.keys(), "invalid coverage changes")
+    result = {}
+    for group, current in apply.items():
+        base = names_in(policy[group], group)
+        changes = policy["changes"][group]
+        require(set(changes) == {"add", "remove"}, f"invalid changes to {group}")
+        added = names_in(changes["add"], group)
+        removed = names_in(changes["remove"], group)
+        require(base and removed <= base and added.isdisjoint(base), f"stale changes to {group}")
+        result[group] = sorted((base - removed) | added if current else base)
+    return result
+
+
 def audit(rows, observation, policy):
     """Separate disk inputs, virtual global declarations and compiler-side requires."""
     files, loaded = set(observation["files"]), set(observation["modules"])
     drift = {}
     for group in ("sources", "files", "modules"):
-        entries = policy[group]
-        require(isinstance(entries, list) and entries and len(set(entries)) == len(entries)
-                and all(isinstance(v, str) and v for v in entries), f"invalid coverage group {group}")
+        require(names_in(policy[group], group), f"empty coverage group {group}")
     for group in ("files", "modules"):
         expected, actual = set(policy[group]), set(observation[group])
         if expected != actual:

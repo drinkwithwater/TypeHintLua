@@ -6,6 +6,7 @@ const AutoFlag = require "thlua.code.AutoFlag"
 const AutoFunction = require "thlua.type.func.AutoFunction"
 const NameReference = require "thlua.space.NameReference"
 const Exception = require "thlua.Exception"
+const ManagedCoroutine = require "thlua.schedule.ManagedCoroutine"
 const Interface = require "thlua.type.object.Interface"
 const AutoHolder = require "thlua.space.AutoHolder"
 const ClassFactory = require "thlua.type.func.ClassFactory"
@@ -108,6 +109,7 @@ function FunctionBuilder:_makeRetTuples(vNewStack:clazz.BaseStack, vSuffixHint:c
 		end,
 	}, vNewStack:unpackPolyArgs())
 	if not ok then
+		if ManagedCoroutine.isPropagating(err) then error(err, 0) end
 		error(self._node:toExc(tostring(err)))
 	end
 	if nRetBuilder:isEmpty() then
@@ -241,6 +243,7 @@ function FunctionBuilder:_buildOpen():Ret(clazz.OpenFunction)
 			end,
 		}, nMakerStack:unpackPolyArgs())
 		if not ok then
+			if ManagedCoroutine.isPropagating(err) then error(err, 0) end
 			error(Exception.new(tostring(err), self._node))
 		end
 		return nGuardFn
@@ -252,8 +255,8 @@ function FunctionBuilder:_buildOpen():Ret(clazz.OpenFunction)
 				const _, nGenParam, nSuffixHint, nGenFunc = self._parRetMaker(vStack, nPolyArgNum, nPolyArgList)
 				nGenParam(vTermTuple, vStack:unpackPolyArgs())
 				return nGenFunc(vStack:unpackPolyArgs())
-			end, function(err:Any):Ret(clazz.Exception)
-				if Exception.is(err) then
+			end, function(err:Any):Ret(Any)
+				if Exception.is(err) or ManagedCoroutine.isPropagating(err) then
 					return err
 				else
 					return Node.newDebugNode(4):toExc(tostring(err))
@@ -262,7 +265,7 @@ function FunctionBuilder:_buildOpen():Ret(clazz.OpenFunction)
 			if ok then
 				return runRet, runErr
 			else
-				error(runRet)
+				error(runRet, 0)
 			end
 		end)
 	end
@@ -282,6 +285,7 @@ function FunctionBuilder:_buildClass():Ret(Union(clazz.ClassFactory, clazz.SealP
 		end,
 	}, self._stack:unpackPolyArgs())
 	if not ok then
+		if ManagedCoroutine.isPropagating(err) then error(err, 0) end
 		error(self._node:toExc(tostring(err)))
 	end
 	const nRefer = assert(nReferOrNil, self._node:toExc("reference not setted when function:class"))
@@ -325,6 +329,7 @@ function FunctionBuilder:_buildClass():Ret(Union(clazz.ClassFactory, clazz.SealP
 				end,
 			}, nNewStack:unpackPolyArgs())
 			if not ok then
+				if ManagedCoroutine.isPropagating(err) then error(err, 0) end
 				error(Exception.new(tostring(err), self._node))
 			end
 			local nExtendsTable:OrFalse(clazz.ClassTable) = false

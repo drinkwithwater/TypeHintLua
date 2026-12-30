@@ -30,17 +30,17 @@
 | [INST-06](03-relations.md) | 九对完整签名，两个左侧构造失败 | 36 / 32 | 4 | 两侧构造及所有可达比较 |
 | [INST-07](04-recursion.md) | 十二对图、一个即时循环和两个有界前缀 | 91 / 91 | 0 | 实参、回路、展开及比较 |
 | [INST-08](05-state.md) | 九种调用历史与环境对照 | 50 / 50 | 0 | 含控制步骤的整段历史 |
-| [INST-09](05-state.md) | 正常发布、抛错、非法返回和同键环 | 44 / 44 | 10 | 首次请求、等待者、重试及隔离对照 |
+| [INST-09](05-state.md) | 正常发布、抛错、非法返回和同键环 | 44 / 44 | 0 | 首次请求、等待者、重试及隔离对照 |
 | [INST-10](01-templates.md) | 默认生成十二份有界样本 | 84 / 84 | 0 | 保留绑定、结构层和全部对照 |
 | [INST-11](06-reuse.md) | 六种位置各五对等价或可区分实参 | 300 / 300 | 0 | 全部签名、位置与重复查询 |
 | [INST-12](06-reuse.md) | 嵌套观察、捕获、延迟实参及真实函数和方法 | 71 / 71 | 0 | 保留同一次捕获和请求历史 |
 | [INST-13](07-universal.md) | 七对声明，27 组有序实参 | 108 / 108 | 0 | 成对声明和整组实参域 |
 | [INST-14](07-universal.md) | 十一种实例取用顺序和未调用对照 | 44 / 44 | 0 | 函数体、签名、诊断与调用次序 |
 | [INST-15](08-orbits.md) | 二十对图、两个即时环与四组前缀 | 136 / 136 | 0 | 保留回边、深层冲突和两种预算 |
-| [INST-16](09-recovery.md) | 八种多键等待与三个主调度样本 | 72 / 72 | 14 | 保留故障依赖、所有请求和事件 |
+| [INST-16](09-recovery.md) | 八种多键等待与三个主调度样本 | 80 / 80 | 0 | 核对每个请求的终态、事件登记与主通知顺序 |
 | [INST-17](08-orbits.md) | 默认生成十二对带查询历史的实例图 | 72 / 72 | 0 | 保留完整周期、权限、签名与顺序 |
 
-默认 1,602 项计划中实际比较 1,598 项，其中 48 项不符。另有 4 项未执行。按性质组计 4 项差异。无交集判据的四对零参数函数仍执行其余观察，详见[适用域](03-relations.md)。可变捕获和增长前缀的部分数据只记录轨迹，不能据此判定一般语言行为。
+[统一调度后](../README.md#统一调度后的性质基准)默认计划 1,610 项，实际比较 1,606 项，其中 24 项不符，另有 4 项未执行。差异集中在 INST-05 和 INST-06。无交集判据的四对零参数函数仍执行其余观察，详见[适用域](03-relations.md)。可变捕获和增长前缀的部分数据只记录轨迹，不能据此判定一般语言行为。
 
 ## 怎样复现
 
@@ -57,7 +57,8 @@ python test.py --release --generate 120 --seed 527 --depth 4 --width 4 --filter 
 整章 323 项包括 102 份程序的 306 个步骤和 17 组性质。只查语言输入可用 `--filter conformance/generics`。按 GEN 规则筛选时，关联多个规则的性质可能在多次筛选中出现。合并报告时按 ID 去重。
 
 ```sh
-python test.py --no-build --properties --filter INST-09 --shrink --shrink-budget 64
+python test.py --no-build --properties --filter INST-09 --spec-strict
+python test.py --no-build --properties --filter INST-05 --shrink --shrink-budget 64
 python test.py --no-build --replay FILE
 python test.py --no-build --replay FILE --shrink --shrink-budget 64
 ```

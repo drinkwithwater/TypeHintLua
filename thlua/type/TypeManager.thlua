@@ -1,8 +1,8 @@
-
 const TYPE_BITS = require "thlua.type.TYPE_BITS"
 const TypeCollection = require "thlua.type.TypeCollection"
 const Node = require "thlua.code.Node"
 const Exception = require "thlua.Exception"
+const ManagedCoroutine = require "thlua.schedule.ManagedCoroutine"
 
 const Never = require "thlua.type.union.Never"
 const StringLiteral = require "thlua.type.basic.StringLiteral"
@@ -635,8 +635,8 @@ function TypeManager:convertFunctionToTemplateLambda(vFunc:AnyFunction):Ret(claz
 		if ok then
 			return self:getSpaceManager():spaceToMustType(nNode, exc)
 		else
-			if Exception.is(exc) then
-				error(exc)
+			if Exception.is(exc) or ManagedCoroutine.isPropagating(exc) then
+				error(exc, 0)
 			else
 				error(nNode:toExc(tostring(exc)))
 			end

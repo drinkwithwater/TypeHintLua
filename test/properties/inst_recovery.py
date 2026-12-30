@@ -9,9 +9,10 @@ from .replay import canonical
 ERRORS = {"throw": "shared template failure", "invalid": "to type failed",
           "mutual": "recursive build type"}
 ANSWERS = {"Integer", "String", "Number", "False", "Never", "other", "loop", "pending",
-           "unfinished", "unanswered", *ERRORS.values()}
+           "unfinished", "unanswered", "cancelled", *ERRORS.values()}
 PAIR = {"a", "b"}
 RETRIES = {"original", "a2", "b2", "late"}
+LEGACY = "shared-instance-recovery"
 
 
 def fixed():
@@ -19,7 +20,7 @@ def fixed():
                for path, order in product(("publish", *ERRORS), ("ab", "ba"))]
     samples += [dict(id="main-" + path, mode="main", path=path, order="ab")
                 for path in ("publish", "throw", "cancel")]
-    return {"INST-16": dict(plan="shared-instance-recovery", samples=samples)}
+    return {"INST-16": dict(plan=LEGACY + "-v2", samples=samples)}
 
 
 def validate(code, data):
@@ -27,6 +28,8 @@ def validate(code, data):
     if (not original or not isinstance(data, dict) or not isinstance(data.get("samples"), list)
             or not 1 <= len(data["samples"]) <= len(original["samples"])):
         raise ValueError("invalid recovery batch")
+    if data.get("plan") == LEGACY:
+        original["plan"] = LEGACY
     original["samples"] = [s for s in original["samples"] if s in data["samples"]]
     if canonical(data) != canonical(original):
         raise ValueError("changed recovery keys, order or scheduler window")
@@ -57,13 +60,12 @@ def expected(sample):
         diagnostics = []
         if failure:
             diagnostics.append(dict(file="[test]", line=1, column=1, severity=1, message=failure))
-        exit_kind = {"cancel": "interrupt by cancelSchedule()", "throw": "ended", "publish": "resolved"}
-        result = dict(exit=exit_kind[path],
-                      notifications=1, diagnostics=diagnostics, publication=pub, fresh="Integer")
-        # The abandoned manager has no specified per-task cancellation protocol.
-        if success:
-            result["initial"] = initial
-        return result
+        if path == "cancel":
+            initial = replies(a="cancelled", b="cancelled")
+        return dict(exit="interrupt by cancelSchedule()" if path == "cancel" else "resolved",
+                    notifications=1, diagnostics=diagnostics, publication=pub, fresh="Integer",
+                    initial=initial, finishedBeforeNotification=True,
+                    links=dict(extra=0, missing=0, pending=0))
 
     return dict(production=failure or "published", before=pub, initial=initial,
                 retry=replies(original=failure or "Integer", a2=failure or "Integer",
@@ -106,7 +108,7 @@ def validate_trace(data, trace):
         counter(row["pending"])
         if main:
             if row["exit"] not in ("resolved", "rejected", "interrupt by cancelSchedule()"):
-                raise ValueError("missing main promise outcome")
+                raise ValueError("missing main check outcome")
             counter(row["ticks"], 2, 16)
             check_requests(row["requests"], PAIR)
             keys(row["links"], {"extra", "missing"})
@@ -151,13 +153,24 @@ def facts(sample, row):
     return observed
 
 
+def project(data, sample, values):
+    """Keep the original comparisons when replaying a pre-Future observation."""
+    if data["plan"] == LEGACY and sample["mode"] == "main":
+        del values["finishedBeforeNotification"], values["links"]
+        if sample["path"] != "publish":
+            del values["initial"]
+        if sample["path"] == "throw" and values["exit"] in ("resolved", "rejected"):
+            values["exit"] = "ended"
+    return values
+
+
 def expected_count(data):
-    return sum(len(expected(s)) for s in data["samples"])
+    return sum(len(project(data, s, expected(s))) for s in data["samples"])
 
 
 def reference_report(data):
     return dict(origin="不同实参共同等待、互相依赖和实际主调度撤销", samples=len(data["samples"]),
-                stages={s["id"]: list(expected(s)) for s in data["samples"]})
+                stages={s["id"]: list(project(data, s, expected(s))) for s in data["samples"]})
 
 
 def evaluate(data):
@@ -170,8 +183,8 @@ def evaluate(data):
     count, failures = 0, []
     for sample in data["samples"]:
         key = sample["id"]
-        observed = facts(sample, rows[key])
-        for name, target in expected(sample).items():
+        observed = project(data, sample, facts(sample, rows[key]))
+        for name, target in project(data, sample, expected(sample)).items():
             count += 1
             if canonical(target) != canonical(observed[name]):
                 failures.append(dict(id=key + "/" + name, expected=target, actual=observed[name]))

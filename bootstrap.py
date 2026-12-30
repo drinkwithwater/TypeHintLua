@@ -7,7 +7,7 @@ import sys
 from bootstrap.scripts import toolchain as tc
 from bootstrap.scripts.common import CONFIG, OUT, ROOT, git, read, require, sha, write
 from bootstrap.scripts.compare import copy_current, finish, matrix, observe, report_folder
-from bootstrap.scripts.inventory import inventory
+from bootstrap.scripts.inventory import coverage_policy, inventory
 from bootstrap.scripts.suite import dual_suite
 
 
@@ -29,7 +29,7 @@ def main():
     if command == "inventory":
         rows = inventory(ROOT)
         write(OUT / "inventory.json", rows)
-        policy = read(CONFIG / "baselines/compatibility.json")
+        policy = coverage_policy(lock, "S1", "dev")
         print(len(rows), "inputs", OUT / "inventory.json")
         if sorted(rows) != policy["sources"]:
             print("REVIEW", sorted(set(rows) ^ set(policy["sources"])))
@@ -67,7 +67,7 @@ def main():
             stable = tc.stable(lock)
             binary = stable if args.compiler == "stable" else tc.development(stable)
             row = observe(binary, copy_current(folder / "S1"), lock, folder / args.compiler,
-                          strict=args.strict, compile_all=False)
+                          source="S1", compiler=args.compiler, strict=args.strict, compile_all=False)
             write(folder / args.compiler / "result.json", row)
             result.update(accepted=row["accepted"], cells={args.compiler: row}, strict=args.strict)
             print(row["check"]["status"], row["check"]["observation"], len(row["check"]["diagnostics"]))

@@ -41,13 +41,15 @@ function ClassFactory:waitClassTable():Ret(clazz.ClassTable)
 end
 
 function ClassFactory:finishTableBuild()
-	if not self._classBuildEvent:isWaken() then
+	if self._classBuildEvent:isPending() then
 		const nClassTable = self._classTableOrInitEvent
 		assert(ClassTable.is(nClassTable), "class is not inited")
 		nClassTable:implInterface()
 		const nRecurChain = RecurChain.new(self._node)
 		nClassTable:memberFunctionFillSelf(nRecurChain, nClassTable)
 		self._classBuildEvent:wakeup()
+	else
+		self._classBuildEvent:wait()
 	end
 end
 

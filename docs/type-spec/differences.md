@@ -47,13 +47,13 @@
 
 ## 跨章性质复核
 
-[性质索引](operations/10-algebraic-laws.md)中的 SRC-01、SRC-02、STR-04 分别复核稀疏联合扩大、宽索引构造顺序和函数共同值。[元组性质](tuples/README.md)中的 TUP-01、02 暴露固定长度和分支共同覆盖问题，TUP-03、04 记录构造失败和受阻查询。[GRAPH-05](recursive/04-state.md) 在捕获构造环错误后继续使用同一管理器，观察到等待未结束且生产任务已退出。[GRAPH-08](recursive/05-signatures.md) 的三个签名样本有共同函数与共同表，交叠却被判假。[GRAPH-10](recursive/07-recovery.md) 在两种创建顺序下都观察到等待未结束和事件残留登记。
+[性质索引](operations/10-algebraic-laws.md)中的 SRC-01、SRC-02、STR-04 分别复核稀疏联合扩大、宽索引构造顺序和函数共同值。[元组性质](tuples/README.md)中的 TUP-01、02 暴露固定长度和分支共同覆盖问题，TUP-03、04 记录构造失败和受阻查询。[GRAPH-08](recursive/05-signatures.md) 的三个签名样本有共同函数与共同表，交叠却被判假。
 
-[INST-05 和 INST-06](generics/03-relations.md)分别复现共同函数被判空、固定尾项缺失、完整覆盖被拒和首项合并时构造失败。后者有 4 项比较受阻。[INST-09](generics/05-state.md)发现回调抛错、结果非法和即时递归后都有请求未结束。另见[泛型验收记录](generics/audit.md)。
+[INST-05 和 INST-06](generics/03-relations.md)分别复现共同函数被判空、固定尾项缺失、完整覆盖被拒和首项合并时构造失败。后者有 4 项比较受阻。
 
-[INST-16](generics/09-recovery.md) 在两种入队顺序下复现不同键等待同一失败依赖后请求未结束，两个键互等时还有一处事件残留。撤销后的内部状态作为单独观察。详见[泛型专项审查](generics/review.md)。
+[统一调度后](README.md#统一调度后的性质基准)，GRAPH-05、GRAPH-10、INST-09、INST-16 均已通过。这四组仍检查生产者异常后原请求、重试和间接依赖能否结束。旧观测保留在[递归类型专项审查](recursive/review.md)与[泛型专项审查](generics/review.md)。
 
-严格模式合计 68 个失败项，按 54 个语言输入和 14 个性质组统计，同一原因可影响多项。原先要求拒绝的 [overlap_tags](../../test/cases/conformance/functions/overlap_tags.thlua) 现符合新规则，见[迁移记录](tuples/audit.md)。完整观测见[语言差异](../../test/baselines/gaps.json)和[性质差异](../../test/properties/gaps.json)。
+前七章严格模式合计 64 个失败项，按 54 个语言输入和 10 个性质组统计，同一原因可影响多项。原先要求拒绝的 [overlap_tags](../../test/cases/conformance/functions/overlap_tags.thlua) 现符合新规则，见[迁移记录](tuples/audit.md)。完整观测见[语言差异](../../test/baselines/gaps.json)和[性质差异](../../test/properties/gaps.json)。
 
 ## 复核与修复顺序
 

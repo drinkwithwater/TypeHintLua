@@ -1,6 +1,6 @@
 # Hint Space 案例与性质对照
 
-[语义规则](README.md) · [性质索引](properties.md) · [当前差异](review.md)
+[语义规则](README.md) · [性质索引](properties.md) · [当前基准](../README.md#统一调度后的性质基准)
 
 以 [manifest](../../../test/cases/manifest.json) 为目标，[gaps](../../../test/baselines/gaps.json) 只记录已核验的精确偏差。表中一致表示该输入的全部诊断与目标相符，不保证同主题的所有性质成立。用 `python test.py --filter HS-02` 同时选中语言步骤和关联性质，按文件名可复查特定程序。
 
@@ -52,7 +52,7 @@
 
 ## HS-04　需求与发布
 
-关联性质为SPACE-07、SPACE-13、SPACE-16。
+关联性质为 SPACE-07、SPACE-13、SPACE-16、SPACE-18。
 
 | 输入 | 验证目标 | 目标诊断数 | 当前匹配目标 |
 | --- | --- | ---: | --- |
@@ -93,7 +93,7 @@
 
 ## HS-08　失败、等待、取消和恢复
 
-关联性质为SPACE-11、SPACE-13、SPACE-14、SPACE-16。
+关联性质为 SPACE-11、SPACE-13、SPACE-14、SPACE-16、SPACE-18。
 
 | 输入 | 验证目标 | 目标诊断数 | 当前匹配目标 |
 | --- | --- | ---: | --- |

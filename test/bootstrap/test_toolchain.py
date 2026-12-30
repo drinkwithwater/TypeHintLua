@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from bootstrap.scripts import toolchain as tc
 from bootstrap.scripts.common import CONFIG, ROOT, decode, invoke, read, sha
-from bootstrap.scripts.inventory import inventory
+from bootstrap.scripts.inventory import coverage_policy, inventory
 
 
 class ToolchainTests(unittest.TestCase):
@@ -116,7 +116,7 @@ class ToolchainTests(unittest.TestCase):
 
     def test_inventory_roles_match_host(self):
         rows = inventory(ROOT)
-        self.assertEqual(sorted(rows), read(CONFIG / "baselines/compatibility.json")["sources"])
+        self.assertEqual(sorted(rows), coverage_policy(self.lock, "S1", "dev")["sources"])
         for name in ("thlua/server/stdio.thlua", "thlua/server/json.lua"):
             self.assertEqual(rows[name]["role"], "host-replaced")
         self.assertEqual(rows["thlua/code/ParseEnv.lua"]["role"], "seed")

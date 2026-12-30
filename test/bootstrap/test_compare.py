@@ -2,11 +2,12 @@
 from copy import deepcopy
 from pathlib import Path
 import tempfile
+from threading import Barrier
 import unittest
 from unittest.mock import patch
 
 from bootstrap.scripts.compare import compare_cells
-from bootstrap.scripts.suite import classify, compare_suites, dual_suite, validate_report
+from bootstrap.scripts.suite import classify, compare_suites, comparison_digest, dual_suite, validate_report
 
 
 class CompareTests(unittest.TestCase):
@@ -66,6 +67,8 @@ class CompareTests(unittest.TestCase):
             validate_report(dict(data, successful=False), 1, "stable", ids, False)
 
     def test_one_snapshot_two_report_roots(self):
+        started = Barrier(2, timeout=10)
+
         def isolate(path):
             path.mkdir()
             (path / "input").write_text("initial")
@@ -74,6 +77,7 @@ class CompareTests(unittest.TestCase):
             self.assertEqual((folder / "input").read_text(), "initial")
             self.assertFalse((folder / "report").exists())
             (folder / "input").write_text("changed by first runner")
+            started.wait()
             (folder / "report").write_text(binary)
             return {"language.example": self.ok}
 
@@ -89,7 +93,8 @@ class CompareTests(unittest.TestCase):
 
     def test_dev_only_cannot_waive_a_dev_regression(self):
         old, new = {"test": self.bad}, {"test": self.ok}
-        policy = {"devOnly": {"test": "new syntax"}}
+        approved = dict(reason="new syntax", sha256=comparison_digest(self.bad, self.ok))
+        policy = {"devOnly": {"test": approved}}
         self.assertTrue(compare_suites(old, new, policy)["accepted"])
         broken = {"test": dict(self.bad, status="ERROR")}
         self.assertFalse(compare_suites(broken, new, policy)["accepted"])
@@ -98,3 +103,25 @@ class CompareTests(unittest.TestCase):
         self.assertFalse(compare_suites(old, new, policy)["accepted"])
         with self.assertRaises(ValueError):
             compare_suites(old, {}, policy)
+        with self.assertRaises(ValueError):
+            compare_suites(old, new, {"devOnly": {"test": "missing observation digest"}})
+
+    def test_reviews_require_the_exact_pair_and_a_supported_change(self):
+        old = dict(id="property.example", property="example", checks=2, planned=2,
+                   failures=["first", "second"], status="REGRESSION")
+        new = dict(old, failures=["second"], status="KNOWN_GAP")
+        review = dict(reason="fixed first assertion", sha256=comparison_digest(old, new))
+        policy = {"devOnly": {"example": review}}
+
+        def accepted(a, b):
+            return compare_suites({"example": a}, {"example": b}, policy)["accepted"]
+
+        self.assertTrue(accepted(old, new))
+        self.assertFalse(accepted(old, dict(new, failures=["first"])))
+        self.assertFalse(accepted(dict(old, checks=1), new))
+        self.assertFalse(accepted(new, new))
+        for before, after in ((self.ok, self.bad), (dict(self.bad, status="ERROR"), self.ok),
+                              (self.bad, dict(self.ok, expected=["new goal"])),
+                              (new, dict(new, checks=1))):
+            review["sha256"] = comparison_digest(before, after)
+            self.assertFalse(accepted(before, after))

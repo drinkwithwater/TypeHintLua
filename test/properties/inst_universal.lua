@@ -4,21 +4,15 @@ local Case = require "thlua.TestCase"
 local Interface = require "thlua.type.object.Interface"
 local Struct = require "thlua.type.object.Struct"
 local json = require "thlua.server.json"
-local uv = require "luv"
+local H = require "goal.support"
 local file = assert(io.open("input.json", "r"))
 local input = assert(json.decode(file:read("a")))
 file:close()
 
 local function check(source)
 	local rt = Case.new(source):getRuntime()
-	local ready, failure
-	rt:promiseMain("[test]"):next(function()
-		ready = true
-	end, function(reason)
-		failure = tostring(reason)
-	end):forget()
-	uv.run()
-	assert(ready and not rt:isReadyFail(), failure or "incomplete universal check")
+	H.runCheck(rt)
+	assert(not rt:isReadyFail(), "incomplete universal check")
 	local diagnostics = json.array({})
 	for name, list in pairs(rt:getAllDiagnostic()) do
 		for _, d in ipairs(list) do

@@ -4,14 +4,24 @@ local uv = require "luv"
 local Runtime = require "thlua.runtime.CodeRuntime"
 local rt = Runtime.new()
 local result = {}
-local done, failure
-rt:promiseMain("throot.thlua"):next(function()
-	done = true
-end, function(err)
+local notifications, failure = 0
+local function complete()
+	notifications = notifications + 1
+end
+local function failed(err)
+	complete()
 	failure = tostring(err)
-end):forget()
+end
+-- The embedded checker belongs to the selected compiler, regardless of
+-- which source snapshot it is about to analyse.
+if rt.startCheck then
+	rt:startCheck("throot.thlua"):callback(complete, failed)
+else
+	rt:promiseMain("throot.thlua"):next(complete, failed):forget()
+end
 uv.run()
-assert(done, failure or "unfinished self-check")
+assert(not failure, failure)
+assert(notifications == 1, "missing or repeated self-check notification")
 assert(not rt:isReadyFail(), "self-check did not initialize")
 result.files = json.array({})
 for path, state in pairs(rt._loadedDict) do

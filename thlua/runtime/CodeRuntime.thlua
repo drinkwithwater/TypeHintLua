@@ -1,7 +1,8 @@
 
 const class = require@<let.clazz> "thlua.class"
 const Node = require@<let.node> "thlua.code.Node"
-const LuaPromise = require@<let.LuaPromise> "thlua.utils.LuaPromise"
+const Cancelled = require "thlua.schedule.Cancelled"
+const ManagedCoroutine = require "thlua.schedule.ManagedCoroutine"
 
 const TypeManager = require "thlua.type.TypeManager"
 const BaseAtomType = require "thlua.type.basic.BaseAtomType"
@@ -175,7 +176,7 @@ const nGlobalPackage:List(String) = {
 	"utf8",
 }
 
-function CodeRuntime:promiseMain(vRootFileUri:String, vUseProfile:OrNil(Boolean))
+function CodeRuntime:startCheck(vRootFileUri:String, vUseProfile:OrNil(Boolean))
 	self._scheduleManager.useProfile = vUseProfile or false
 	self._rootNode=Node.newRootNode(vRootFileUri)
 	self._typeManager=TypeManager.new(self, self._rootNode, self._scheduleManager)
@@ -201,13 +202,19 @@ function CodeRuntime:promiseMain(vRootFileUri:String, vUseProfile:OrNil(Boolean)
 			end)
 		end
 	end)
-	return self._scheduleManager:promiseSchedule()
+	return self._scheduleManager:startSchedule()
 end
 
 function CodeRuntime:pcallForReady(vNode:node.IBaseNode, vFn:Fn()):Ret(True):Ret(False, String)
 	const ok, err = pcall(vFn)
 	if not ok then
+		if Cancelled.is(err) then error(err, 0) end
 		self._readyFail = true
+		const current = ManagedCoroutine.current()
+		const cause = current and current:getFailure()
+		if cause and cause.reason == err and not self._scheduleManager:markReported(cause) then
+			return false, tostring(err)
+		end
 		if Exception.is(err) then
 			self:nodeError(err.node, err.msg)
 			return false, tostring(err.msg)

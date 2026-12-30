@@ -17,7 +17,7 @@ python test.py --no-build --filter properties.test_
 
 第一条命令核对同一个函数能否同时满足两个互不包含的签名。当前两个签名都接纳它，检查器却把交集判空，回归模式会列出 `KNOWN_GAP`。第二条命令运行[对应程序](../cases/conformance/algebra/function_witness.thlua)，类型检查应在严格模式失败，运行仍会打印 `true`。二者能定位到同一问题。
 
-`--properties` 只运行登记的 64 组性质。省略时全套还包含测试器自测、原语言场景、内部探针和集成测试。`--filter` 对编号、运算名、规则号等做区分大小写的子串匹配。按规则筛选时可同时选中语言用例和多个性质。空选集报错。原有 G01–G21 也可用 `python goal/run.py --strict` 独立运行。
+`--properties` 只运行登记的 65 组性质。省略时全套还包含测试器自测、原语言场景、内部探针和集成测试。`--filter` 对编号、运算名、规则号等做区分大小写的子串匹配。按规则筛选时可同时选中语言用例和多个性质。空选集报错。原有 G01–G21 也可用 `python goal/run.py --strict` 独立运行。
 
 ## 验证依据与边界
 
@@ -49,7 +49,7 @@ FIN-01 的六个标签包含整数 1、浮点 1.0、False 和 Nil。模型先独
 
 ## Hint Space 的实验范围
 
-[规则和性质索引](../../docs/type-spec/hint-space/properties.md)使用独立的操作集合。SPACE-01 至 06 观察词法查询与名字空间，07 至 13 检查求值、递归、模板和模块，14、15 比较两种测试侧求值器，16 观察真实发布顺序，17 比较真实 LSP 的程序点。默认共 690 项断言。每条历史内的相关断言成组缩减，各历史独立缩减。
+[规则和性质索引](../../docs/type-spec/hint-space/properties.md)使用独立的操作集合。SPACE-01 至 06 观察词法查询与名字空间，07 至 13 检查求值、递归、模板和模块，14、15 比较两种测试侧求值器，16 观察真实发布顺序，17 比较真实 LSP 的程序点，18 核对[任务取消和失败传播](space_schedule.lua)。默认共 724 项断言。每条历史内的相关断言成组缩减，各历史独立缩减。
 
 ```sh
 python test.py --properties --filter SPACE-
@@ -62,14 +62,14 @@ SPACE-06 的默认回归使用逐步审阅并写入 [reviewed](space_names.py) �
 
 ## 检查范围与回放兼容
 
-默认的 FIN-01、STR-01、STR-02、STR-03 使用 `instance.plan` 末尾带 `-v2` 的观测方案。回放旧文件时保留原来的比较项目与计数。这个版本区分哪些断言参与比较，和记录格式的 `version`、生成器的 `generation.version` 分别维护。使用新方案检查同一性质时按编号运行。
+默认的 FIN-01、STR-01、STR-02、STR-03、INST-16 使用 `instance.plan` 末尾带 `-v2` 的观测方案。回放旧文件时保留原来的比较项目与计数。这个版本区分哪些断言参与比较，和记录格式的 `version`、生成器的 `generation.version` 分别维护。使用新方案检查同一性质时按编号运行。
 
 - FIN-01 的有效前提由独立集合模型选出。只有基础表本身完整、确有基础断言不一致时，才可停止依赖该表的后续组合。少跑或多跑一项、用失败数掩盖漏跑，都会按工具错误处理。
 - STR 组从真实类型对象回读字段与签名。可比签名检查返回的精确类型。不可比签名对照交集、交叠布尔值和返回载荷，任何精确结果须先满足两边。只有符合 STR-04 那样的独立共同值证据时，才对相应样本要求非空。
 - TUP 组可用 `python test.py --properties --filter TUP-` 单跑。JSON 中的 `evidence` 注明来源和模型见证，`[]` 是空序列，`null` 表示该项没有见证。构造失败保留精确错误，只排除依赖该失败的查询。详见[元组证据矩阵](../../docs/type-spec/tuples/README.md)。
 - GRAPH 组可用 `python test.py --properties --filter GRAPH-` 单跑。`python test.py --filter REC-` 同时运行 51 份语言输入的 153 个步骤。默认十二组共 8,150 项断言。`evidence` 中的候选对、剔除轮数及读见证来自独立模型。`lr` 表示左包含右。原始查询和组别范围见[递归证据矩阵](../../docs/type-spec/recursive/README.md)。
-- INST 组可用 `python test.py --properties --filter INST-` 单跑。默认 1,602 项中实际执行 1,598 项。INST-06 只有在指定侧构造失败、预期形状和实际错误均可核实时，才允许扣除该样本两项下游比较。[分组与复现](../../docs/type-spec/generics/README.md)列出全部前提。
-- 默认 64 组计划 1,214,257 项断言，当前执行 1,214,237 项，20 项受阻。FIN-01 占 1,195,409 项。分组对照、重复组合和独立语言输入分别计数。见[有限域的计数方式](../../docs/type-spec/operations/10-algebraic-laws.md)。
+- INST 组可用 `python test.py --properties --filter INST-` 单跑。默认 1,610 项中实际执行 1,606 项。INST-06 只有在指定侧构造失败、预期形状和实际错误均可核实时，才允许扣除该样本两项下游比较。INST-16 的 80 项包括主调度失败和取消时两个读者各自的结局、等待关系清理和通知顺序。[分组与复现](../../docs/type-spec/generics/README.md)列出全部前提。
+- 默认 65 组计划 1,214,299 项断言，当前执行 1,214,279 项，20 项受阻。FIN-01 占 1,195,409 项。分组对照、重复组合和独立语言输入分别计数。见[有限域的计数方式](../../docs/type-spec/operations/10-algebraic-laws.md)。
 
 ## 生成与回放
 
@@ -96,7 +96,7 @@ python test.py --no-build --replay FILE --shrink --shrink-budget 64
 
 **实现与轨迹。** INST-07 仍按原来 91 项作精确回归，报告的 `implementationChecks` 列出其中 15 项固定的回调次数、身份及前缀构造方式。它们改变时 `implementationDrift` 单独列出，`semanticFailures` 报告其余失败。实现漂移会触发回归调查，不能登记为允许的语言差异。
 
-INST-08、09 和 INST-11 至 17 的新回放为版本 2，`result.trace` 保存每个样本的描述性记录。输入与轨迹先经各自的校验器检查。回放已有轨迹时，`traceMatches` 单列观察值是否相同。仅此值为假时仍须复核轨迹，不据此判语言违例。`reproduced`、已知差异比对和缩减只比较断言结果。缺少必需阶段、篡改字段或计数越界仍报错。版本 1 的旧文件可按原始断言回放，不为旧记录虚构新轨迹。INST-11 至 17 没有旧版断言记录，删去轨迹同时降级为版本 1 的比较结果也会被拒绝。生成器元数据的版本仍为 1。
+INST-08、09 和 INST-11 至 17 的新回放为版本 2，`result.trace` 保存每个样本的描述性记录。输入与轨迹先经各自的校验器检查。回放已有轨迹时，`traceMatches` 单列观察值是否相同。仅此值为假时仍须复核轨迹，不据此判语言违例。`reproduced`、已知差异比对和缩减只比较断言结果。缺少必需阶段、篡改字段或计数越界仍报错。版本 1 的旧文件可按原始断言回放，不为旧记录虚构新轨迹。INST-11 至 17 没有采用记录格式版本 1 的断言记录，删去轨迹同时降级为格式版本 1 的比较结果也会被拒绝。INST-16 的 72 项旧方案和 80 项新方案都采用记录格式版本 2。生成器元数据的版本仍为 1。
 
 ## 分别缩减与成组缩减
 
@@ -111,9 +111,9 @@ python test.py --no-build --properties --filter SRC-01 --shrink --shrink-budget 
 - **关联断言**　SRC-02 的 `creation-order` 同步删去两边的 `spare` 字段，保留相反的创建顺序、相同查询及两边的诊断。STR 的会话序列不能拆掉预热步骤。STR-04 必须保留共同函数和双向判断。
 - **元组断言**　TUP-01、02 按独立断言缩减。TUP-03、04、06 要求同一样本的失败组合保持一致，TUP-05 保留六种语境。生成组还可尝试移除分支、简化位置、删除尾部。不允许把仅重复查询时出现的错误缩成首次查询也报错，详见[自测](test_tuples.py)。
 - **递归断言**　GRAPH-01、02、05 可按独立声明、图对或实验缩减。GRAPH-03、04、06、07 按样本保留完整失败组合。GRAPH-07 还会尝试移除分叉、简化载荷和绕过节点。每次重建可达图，核对冲突路径和回路条件。验证见[独立与关联故障自测](test_graphs.py)。
-- **专项审查**　GRAPH-08 至 12 按完整样本保留同一失败组合。分别核对[签名路径](test_graph_signatures.py)、[别名及写入](test_graph_permissions.py)、[所有请求与事件](test_graph_recovery.py)、[组合阶段和生成边界](test_graph_combined.py)。GRAPH-12 还可成对删除不影响方向、冲突路径与环的前缀。用 `python test.py --properties --filter GRAPH-10 --shrink --shrink-budget 64` 可从一组取得两份保留不同创建顺序的子例。它们不能沿用原例的放行记录。
+- **专项审查**　GRAPH-08 至 12 按完整样本保留同一失败组合。分别核对[签名路径](test_graph_signatures.py)、[别名及写入](test_graph_permissions.py)、[所有请求与事件](test_graph_recovery.py)、[组合阶段和生成边界](test_graph_combined.py)。GRAPH-12 还可成对删除不影响方向、冲突路径与环的前缀。迁移前的 GRAPH-10 可缩减出两份创建顺序不同的子例。当前该组已通过，可用 `python test.py --properties --filter GRAPH-08 --shrink --shrink-budget 64` 复核签名样本的缩减。
 - **泛型断言**　INST-01、03 的独立断言分别缩减，其余 INST 组按样本保留整套关联观察。见[位置与计数故障](test_inst_models.py)、[接收者](test_inst_calls.py)、[递归实例](test_inst_recursive.py)和[请求终态](test_inst_state.py)。用 `python test.py --properties --filter INST-06 --shrink --shrink-budget 64` 取得四个单独的反例，构造失败的两个子例各保留两项受阻。
-- **泛型审查**　INST-11 至 17 以样本为单位，保留关联观察。故障对照见[等价与复用](test_inst_reuse.py)、[泛型赋值](test_inst_universal.py)、[递归与轨迹](test_inst_cycles.py)和[多键等待](test_inst_recovery.py)。新增的 INST-16 故障按实际入队顺序分别缩减。
+- **泛型审查**　INST-11 至 17 以样本为单位，保留关联观察。故障对照见[等价与复用](test_inst_reuse.py)、[泛型赋值](test_inst_universal.py)、[递归与轨迹](test_inst_cycles.py)和[多键等待](test_inst_recovery.py)。INST-16 的样本包含入队顺序，缩减时须保留。
 
 `--shrink` 默认每组最多尝试 32 个新候选，`--shrink-budget` 可设为 1 至 500。同组断言共用预算。查看报告中的 `shrink.reductions`、`attempts`、`unprocessed` 及每项的 `stop` 和 `replay`。子记录的 `parent` 和 `assertion` 指回原例和目标。`budget-exhausted` 表示可以增加预算继续排查，`no-smaller-candidate` 只表示当前规则未找到更小的候选。两者都不保证全局最小。
 

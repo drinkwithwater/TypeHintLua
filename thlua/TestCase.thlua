@@ -51,30 +51,29 @@ function TestCase.go(vScript:String, vName:OrNil(String))
 	const runtime = case:getRuntime()
 	const failures:List(String) = {}
 	local complete = false @ Boolean
-	runtime:promiseMain("[test]"):next@<Nil>(function(_)
-		const seen:Dict(Integer, True) = {}
-		for _, list in pairs(runtime:getAllDiagnostic()) do
-			for _, diagnostic in ipairs(list) do
-				const line = diagnostic.node.l
-				if diagnostic.node.path ~= "[test]" or case._expected[line] ~= diagnostic.severity then
-					failures[#failures + 1] = tostring(diagnostic.node)..": "..diagnostic.msg
-				else
-					seen[line] = true
-				end
-			end
-		end
-		for line, _ in pairs(case._expected) do
-			if not seen[line] then
-				failures[#failures + 1] = "line "..line..": expected diagnostic missing"
-			end
-		end
+	runtime:startCheck("[test]"):callback(function(_)
 		complete = true
 	end, function(reason)
 		failures[#failures + 1] = tostring(reason)
-		complete = true
-	end):forget()
+	end)
 	require("luv").run()
-	assert(complete, "test did not finish: "..(vName or "[test]"))
+	assert(complete, (vName or "[test]")..": "..(failures[1] or "test did not finish"))
+	const seen:Dict(Integer, True) = {}
+	for _, list in pairs(runtime:getAllDiagnostic()) do
+		for _, diagnostic in ipairs(list) do
+			const line = diagnostic.node.l
+			if diagnostic.node.path ~= "[test]" or case._expected[line] ~= diagnostic.severity then
+				failures[#failures + 1] = tostring(diagnostic.node)..": "..diagnostic.msg
+			else
+				seen[line] = true
+			end
+		end
+	end
+	for line, _ in pairs(case._expected) do
+		if not seen[line] then
+			failures[#failures + 1] = "line "..line..": expected diagnostic missing"
+		end
+	end
 	assert(#failures == 0, (vName or "[test]").."\n"..table.concat(failures, "\n"))
 end
 

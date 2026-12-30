@@ -1,7 +1,7 @@
 """CLI, host bridge and compatibility behavior of a standalone distribution."""
 import json
 
-from .process import IsolatedProcess
+from .process import IsolatedProcess, is_stage0
 
 
 class CliTests(IsolatedProcess):
@@ -58,6 +58,26 @@ class CliTests(IsolatedProcess):
     def test_json_and_async_host_contract(self):
         result = self.run_fixture("host.lua")
         self.assertEqual(result.stdout, "json ok\nasync ok\nclock ok\n")
+
+    def test_boot_and_playground(self):
+        self.write("bad.thlua", 'local x:Integer = "bad"\n')
+        result = self.run_fixture("entry_points.lua")
+        self.assertEqual(result.stderr, "")
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[0], "[ERROR]\tbad.thlua:1,7\ttype not match ")
+        self.assertRegex(lines[1], r"^\d+(?:\.\d+)?(?:e[-+]?\d+)?$")
+        self.assertEqual(lines[-1], "playground ok")
+        # The pinned boot script reads the obsolete _hashToTypeSet after printing.
+        old = is_stage0(self.exe)
+        if old:
+            self.assertEqual(lines[2], "ERROR:\tforget error\tLuaError:embedded/thlua/boot.lua:30: "
+                             "bad argument #1 to 'for iterator' (table expected, got nil)")
+            self.assertEqual(lines[3], "stack traceback:")
+            self.assertTrue(all(line.startswith("\t") for line in lines[4:-1]))
+        else:
+            self.assertEqual(lines[2:-1], [])
+        self.observation = dict(status="PASS", expected={"bootError": None},
+                                actual={"bootError": lines[2] if len(lines) > 3 else None})
 
     def test_legacy_testcase_reports_failures(self):
         good, bad = "local value:Integer=3", 'local value:Integer="wrong"'

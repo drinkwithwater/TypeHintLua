@@ -91,6 +91,10 @@ local function answers(ctx, ...)
 end
 
 local function capture(ctx, failure)
+	if ctx.sample.path == "cancel" then
+		assert(require("thlua.schedule.Cancelled").is(failure), tostring(failure))
+		return "cancelled"
+	end
 	assert(Exception.is(failure) and failure.msg == errors[ctx.sample.path], tostring(failure))
 	return failure.msg
 end
@@ -226,16 +230,19 @@ local function main(sample)
 	local function finish(result)
 		facts.notifications = facts.notifications + 1
 		exit = result
-		-- A diagnostic need not imply that the outer promise was rejected.
 		facts.exit = result
-		if sample.path == "throw" and (result == "resolved" or result == "rejected") then
-			facts.exit = "ended"
+		-- Inspect the readers and both ends of their waits before another tick.
+		facts.finishedBeforeNotification = released and dead(ctx.requests.a.task)
+			and dead(ctx.requests.b.task) and ctx.requests.a.count == 1 and ctx.requests.b.count == 1
+		if facts.finishedBeforeNotification then
+			local link, pending = links(ctx)
+			facts.finishedBeforeNotification = pending == 0 and link.extra == 0 and link.missing == 0
 		end
 	end
-	runtime:promiseMain("[test]"):next(function() finish("resolved") end, function(reason)
+	H.startCheck(runtime, function() finish("resolved") end, function(reason)
 		local msg = tostring(reason.reason)
 		finish(msg == "interrupt by cancelSchedule()" and msg or "rejected")
-	end):forget()
+	end)
 	callback = uv.new_async(function()
 		ticks = ticks + 1
 		assert(ticks <= 16 and not schedule:isMainFinish(), "missing live scheduler window")
@@ -264,15 +271,15 @@ local function main(sample)
 	facts.diagnostics = diagnostics
 	facts.publication = snapshot(ctx)
 	local link, pending = links(ctx)
-	local requests = answers(ctx, "a", "b")
-	if sample.path == "publish" then facts.initial = requests end
+	facts.initial = answers(ctx, "a", "b")
+	facts.links = {extra=link.extra, missing=link.missing, pending=pending}
 	H.withTypes(function(m, node)
 		local other = m:buildTemplate(node, function(t) return t end)
 		local v = other:cacheCall(node, m:getSpaceManager():spacePack(node, m.type.Integer))
 		facts.fresh = m ~= ctx.m and label(m, v:checkAtomUnion()) or "other"
 	end)
 	return {facts=facts, trace={first=ctx.first, callbacks=ctx.calls, pending=pending,
-		ticks=ticks, exit=exit, requests=requests, links=link}}
+		ticks=ticks, exit=exit, requests=facts.initial, links=link}}
 end
 
 local output = {}

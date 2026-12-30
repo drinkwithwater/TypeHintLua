@@ -3,8 +3,9 @@ const ScheduleEvent = require "thlua.schedule.ScheduleEvent"
 const Exception = require "thlua.Exception"
 const class = require@<let.clazz> "thlua.class"
 
-const LuaPromise = require@<let.LuaPromise> "thlua.utils.LuaPromise"
-const ScheduleTask = require "thlua.schedule.ScheduleTask"
+const Future = require@<let.Future> "thlua.utils.Future"
+const Cancelled = require "thlua.schedule.Cancelled"
+const TypeTask = require "thlua.schedule.TypeTask"
 const SealTask = require "thlua.schedule.SealTask"
 const HintTask = require "thlua.schedule.HintTask"
 
@@ -21,30 +22,37 @@ end)
 const ScheduleManager = class@<clazz.ScheduleManager, false>()
 
 function.open ScheduleManager:ctor(vRuntime:clazz.CodeRuntime)
-	self._coToTask={} @ Dict(Thread, clazz.ScheduleTask)
+	self._coToTask={} @ Dict(Thread, clazz.TypeTask)
 	self._noWaitDepth={} @ Dict(Thread, Integer)
 	self._sealTaskList={}@List(OrFalse(clazz.SealTask))
 	self._hintTaskList={}@List(clazz.HintTask)
-	self._selfCo=coroutine.running()
 	self._runtime = vRuntime
-	self._mainPromise = LuaPromise.new@<Nil>()
+	self._main = Future.new@<Nil>(nil, function() self:cancelSchedule() end)
+	self._failureQueue = {} @ List(clazz.TypeTask)
+	self._failure = nil @ OrNil(clazz.CoroutineFailure)
+	self._reported = {} @ Dict(clazz.CoroutineFailure, True)
+	self._cancel = nil @ OrNil(clazz.Cancelled)
+	self._external = 0 @ Integer
+	self._running = false @ Boolean
 	self._tickAsync = nil @! OrNil(uv_async_t)
 	self.useProfile = false @Boolean
 end
 
 function ScheduleManager:newHintTask(vHintHost:clazz.UHintHost)
+	self:checkCancelled()
 	const nTask = HintTask.new(self, vHintHost)
 	self._coToTask[nTask:getSelfCo()] = nTask
 	return nTask
 end
 
 function ScheduleManager:newSealTask(vSealStack:clazz.SealStack)
+	self:checkCancelled()
 	const nTask = SealTask.new(self, vSealStack)
 	self._coToTask[nTask:getSelfCo()] = nTask
 	return nTask
 end
 
-function ScheduleManager:getTask():Ret(clazz.ScheduleTask)
+function ScheduleManager:getTask():Ret(clazz.TypeTask)
 	return self._coToTask[coroutine.running()]!
 end
 
@@ -56,7 +64,7 @@ function ScheduleManager:withoutWaiting@<T>(vFn:Fn():Ret(T)):Ret(T)
 	const nOK, nResult = pcall(vFn)
 	self._noWaitDepth[nCo] = nDepth > 0 and nDepth or nil
 	if not nOK then
-		error(nResult)
+		error(nResult, 0)
 	end
 	return nResult
 end
@@ -74,7 +82,7 @@ function ScheduleManager:tryGetSealTask():Ret(OrNil(clazz.SealTask))
 	end
 end
 
-function ScheduleManager:checkRecursive(vWaitingTask:clazz.ScheduleTask, vDependTask:clazz.ScheduleTask)
+function ScheduleManager:checkRecursive(vWaitingTask:clazz.TypeTask, vDependTask:clazz.TypeTask)
 	-- seal stack can't wait async hint type
 	if SealTask.is(vWaitingTask) and HintTask.is(vDependTask) then
 		vDependTask:errorWaitByStack(vWaitingTask:getStack())
@@ -82,7 +90,7 @@ function ScheduleManager:checkRecursive(vWaitingTask:clazz.ScheduleTask, vDepend
 		error("wrong case: HintTask wait SealTask")
 	end
 	local nCurTask = vDependTask
-	const nTaskList:List(clazz.ScheduleTask) = {}
+	const nTaskList:List(clazz.TypeTask) = {}
 	while nCurTask do
 		nTaskList[#nTaskList + 1] = nCurTask
 		if nCurTask == vWaitingTask then
@@ -110,93 +118,178 @@ function ScheduleManager:checkRecursive(vWaitingTask:clazz.ScheduleTask, vDepend
 	end
 end
 
-function ScheduleManager:_resumeTask(vTask:clazz.ScheduleTask):Ret(OrNil(True))
-	const ok, ret = coroutine.resume(vTask:getSelfCo())
-	if not ok then
-		error(ret)
-	else
-		return ret
-	end
+function ScheduleManager:pushFailure(task:clazz.TypeTask)
+	const queue = self._failureQueue
+	queue[#queue+1] = task
 end
 
-function ScheduleManager:_tickTask():Ret(Boolean)
-	const nHintTaskList = self._hintTaskList
-	while true do
-		const nDepth = #nHintTaskList
-		const nTask = nHintTaskList[nDepth]
-		if not nTask then
-			break
-		end
-		nHintTaskList[nDepth] = nil
-		self:_resumeTask(nTask)
-	end
-	const nTaskList = self._sealTaskList
-	const depth = #nTaskList
-	if depth <= 0 then
+-- One external Future can fail in several independent checks. Keep the
+-- diagnostic decision local to the check, keyed by failure identity.
+function ScheduleManager:markReported(cause:clazz.CoroutineFailure):Ret(Boolean)
+	if self._reported[cause] then return false end
+	self._reported[cause] = true
+	return true
+end
+
+function ScheduleManager:_resumeTask(task:clazz.TypeTask):Ret(Boolean)
+	self._running = true
+	const state = task:step()
+	self._running = false
+	if self._cancel then
+		self:_finishCancellation()
 		return false
 	end
-	const nTask = nTaskList[depth]
-	if not nTask then
-		nTaskList[depth] = nil
-	else
-		const stay = self:_resumeTask(nTask)
-		if not stay then
-			nTaskList[depth] = false
+	if state == "failed" then
+		const cause = assert(task:getFailure())
+		task:failEvents(cause)
+		if self:markReported(cause) then
+			if SealTask.is(task) then
+				task:handleException(cause.reason)
+			elseif not self._failure then
+				self._failure = cause
+			else
+				-- A reader raised a different error while unwinding the first.
+				self:_reportFailure(cause.reason)
+			end
 		end
 	end
-	return #nTaskList > 0
+	return state == "yield"
+end
+
+-- Hand failures to readers before stopping the main check. A reader that
+-- catches its error can still publish its own result.
+function ScheduleManager:_tickTask():Ret(Boolean)
+	if self._cancel then return false end
+	const failures = self._failureQueue
+	const failedReader = failures[#failures]
+	if failedReader then
+		failures[#failures] = nil
+		if self:_resumeTask(failedReader) then
+			self:pushSchedule(failedReader)
+		end
+		return not self._cancel
+	end
+	const failure = self._failure
+	if failure then
+		self._failure = nil
+		error(failure.reason, 0)
+	end
+	const hints = self._hintTaskList
+	while #hints > 0 do
+		const task = hints[#hints]!
+		hints[#hints] = nil
+		self:_resumeTask(task)
+		if self._cancel then return false end
+		if self._failure or #failures > 0 then return true end
+	end
+	const seals = self._sealTaskList
+	const depth = #seals
+	if depth == 0 then return false end
+	const task = seals[depth]
+	if not task then
+		seals[depth] = nil
+	elseif not self:_resumeTask(task) then
+		seals[depth] = false
+	end
+	return not self._cancel and (#seals > 0 or #failures > 0 or #hints > 0)
+end
+
+function ScheduleManager:checkCancelled()
+	const reason = self._cancel
+	if reason then error(reason, 0) end
+end
+
+function ScheduleManager:_finishCancellation()
+	const reason = assert(self._cancel)
+	self._hintTaskList = {}
+	self._sealTaskList = {}
+	self._failureQueue = {}
+	self._failure = nil
+	-- Also visit readers already woken but not yet resumed, and producers
+	-- suspended part-way through waking a group of readers.
+	for _, task in pairs(self._coToTask) do
+		task:cancel(reason)
+	end
+	self._external = 0
+	self._main:reject(reason)
 end
 
 function ScheduleManager:cancelSchedule()
-	const tickAsync = assert(self._tickAsync, "cancelSchedule called but not schedule??")
-	if not tickAsync:is_closing() then
-		tickAsync:close(function()
-			const mainPromise = self._mainPromise
-			if mainPromise:isPending() then
-				mainPromise:reject("interrupt by cancelSchedule()")
-			end
-		end)
+	if self._cancel or not self._main:isPending() then return end
+	const reason = Cancelled.new("interrupt by cancelSchedule()")
+	self._cancel = reason
+	const tick = self._tickAsync
+	if tick then tick:close() end
+	if self._running then
+		const current = self._coToTask[coroutine.running()]
+		if current then current:cancel(reason) end
+		self:checkCancelled()
+	else
+		self:_finishCancellation()
 	end
 end
 
 function ScheduleManager:lateSchedule()
+	self:checkCancelled()
 	while self:_tickTask() do
 	end
 end
 
 function ScheduleManager:isMainFinish()
-	return not self._mainPromise:isPending()
+	return not self._main:isPending()
 end
 
-function ScheduleManager:promiseSchedule():Ret(LuaPromise(Nil))
-	assert(not self._tickAsync, "promiseSchedule called more than once")
-	const mainPromise = self._mainPromise
-	local counter = 0
+-- External Future waits keep a running check alive without spinning ticks.
+-- Synchronous editor queries can only consume already settled Futures.
+function ScheduleManager:waitFuture(future:Truth)
+	self:checkCancelled()
+	assert(future ~= self._main, "a checker task cannot wait on its own check")
+	assert(not self:isWaitingForbidden(), "ready type operation has an unresolved dependency")
+	assert(self._tickAsync and self._main:isPending(), "external wait needs an active check")
+	self._external = self._external + 1
+end
+
+function ScheduleManager:resumeFuture(task:clazz.TypeTask)
+	if self._cancel or not self._main:isPending() then return end
+	self._external = self._external - 1
+	self:pushSchedule(task, true)
+	if not self._running then self._tickAsync!:send() end
+end
+
+function ScheduleManager:_reportFailure(reason:Any)
+	if Exception.is(reason) then
+		self._runtime:nodeError(reason.node, reason.msg)
+	else
+		self._runtime:nodeError(self._runtime:getRootNode(), tostring(reason))
+	end
+end
+
+function ScheduleManager:startSchedule():Ret(Future(Nil))
+	assert(not self._tickAsync, "schedule already started")
+	self:checkCancelled()
+	const main = self._main
 	self._tickAsync = self._runtime:getStage().createAsync(function()
-		counter = counter + 1
-		const ok, retOrErr = pcall(self._tickTask, self)
-		if ok then
-			if retOrErr then
-				self._tickAsync!:send()
-			else
-				self._tickAsync!:close()
-				mainPromise:resolve(nil)
-			end
-		else
-			if Exception.is(retOrErr) then
-				self._runtime:nodeError(retOrErr.node, retOrErr.msg)
-			else
-				self._runtime:nodeError(self._runtime:getRootNode(), retOrErr)
-			end
-			self._tickAsync!:close()
-			mainPromise:resolve(nil)
+		if self._cancel or not main:isPending() then return end
+		const ok, outcome = pcall(self._tickTask, self)
+		if self._cancel then return end
+		const tick = self._tickAsync!
+		if not ok then
+			self:_reportFailure(outcome)
+		elseif outcome then
+			tick:send()
+			return
+		elseif self._external > 0 then
+			return
 		end
+		tick:close()
+		main:resolve(nil)
 	end)
 	self._tickAsync!:send()
-	return mainPromise
+	return main
 end
 
-function ScheduleManager:pushSchedule(vTask:clazz.ScheduleTask)
+function ScheduleManager:pushSchedule(vTask:clazz.TypeTask, defer:OrNil(Boolean))
+	self:checkCancelled()
 	if SealTask.is(vTask) then
 		const nList = self._sealTaskList
 		nList[#nList + 1] = vTask
@@ -205,8 +298,8 @@ function ScheduleManager:pushSchedule(vTask:clazz.ScheduleTask)
 		nList[#nList + 1] = vTask @> clazz.HintTask
 	end
 	const nCurTask = self._coToTask[coroutine.running()]
-	if SealTask.is(nCurTask) and not self:isWaitingForbidden() then
-		coroutine.yield(true)
+	if not defer and SealTask.is(nCurTask) and not self:isWaitingForbidden() then
+		nCurTask:suspend(true)
 	end
 end
 

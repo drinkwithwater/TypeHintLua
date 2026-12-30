@@ -1,5 +1,6 @@
 """Run the canonical test driver without touching its normal reports."""
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import shutil
 import sys
 import subprocess
@@ -11,6 +12,9 @@ def suite_input(dest):
     dest.mkdir(parents=True)
     for name in ("test", "goal", "docs/type-spec", "3rd/vscode-lsp/server/global"):
         shutil.copytree(ROOT / name, dest / name, ignore=shutil.ignore_patterns("__pycache__"))
+    # Version-specific probes identify the pinned compiler by its exact digest.
+    (dest / "bootstrap").mkdir()
+    shutil.copyfile(CONFIG / "toolchain.json", dest / "bootstrap/toolchain.json")
     shutil.copyfile(ROOT / "test.py", dest / "test.py")
 
 
@@ -68,22 +72,40 @@ def classify(old, new):
     return "regression" if left == target else "changed-gap"
 
 
+def comparison_digest(old, new):
+    # Exclude timing, transient traces, absolute paths and unittest formatting.
+    fields = ("id", "status", "expected", "actual", "property", "generation",
+              "planned", "checks", "blocked", "failures")
+    return digest([{k: row[k] for k in fields if k in row} for row in (old, new)])
+
+
 def compare_suites(old, new, policy):
     require(old and old.keys() == new.keys(), "unmatched test IDs")
     dev_only = policy["devOnly"]
-    require(isinstance(dev_only, dict) and all(k in old and isinstance(reason, str) and reason.strip()
-                                               for k, reason in dev_only.items()), "invalid version scope")
+    require(isinstance(dev_only, dict) and dev_only.keys() <= old.keys(), "invalid version scope")
+    for entry in dev_only.values():
+        require(isinstance(entry, dict) and set(entry) == {"reason", "sha256"}
+                and isinstance(entry["reason"], str) and entry["reason"].strip()
+                and isinstance(entry["sha256"], str) and len(entry["sha256"]) == 64
+                and all(c in "0123456789abcdef" for c in entry["sha256"]), "invalid review")
     totals, changes = Counter(), {}
     ok = True
     for name, current in new.items():
         previous = old[name]
-        category = classify(previous, current)
-        if name in dev_only and category not in ("probe-or-runner-error", "error"):
-            category = "dev-only"
+        category = comparison = classify(previous, current)
+        review = dev_only.get(name)
+        if review:
+            if comparison in ("resolved", "changed-gap") and (
+                    comparison_digest(previous, current) == review["sha256"]):
+                category = "dev-only"
+            else:
+                ok = False
         totals[category] += 1
-        if category != "unchanged-pass":
+        if category != "unchanged-pass" or review:
             changes[name] = dict(category=category, stable=previous["status"], dev=current["status"],
-                                 reason=dev_only.get(name) or current.get("reason"))
+                                 reason=review["reason"] if review else current.get("reason"))
+            if comparison not in ("unchanged-pass", "unchanged-gap") or review:
+                changes[name].update(comparison=comparison, sha256=comparison_digest(previous, current))
         # Dev must satisfy the canonical regression suite even for new features.
         allowed = {"PASS", "KNOWN_GAP", "KNOWN_FAILURE", "KNOWN_LSP"}
         ok &= current["status"] in allowed and (category == "dev-only" or
@@ -92,15 +114,16 @@ def compare_suites(old, new, policy):
 
 
 def dual_suite(report, stable, dev):
-    rows = []
     # Freeze the harness, fixtures and public targets before either run starts.
     template = report / "suite-input"
     suite_input(template)
-    for label, binary in (("stable", stable), ("dev", dev)):
-        folder = report / ("suite-" + label)
+    folders = [report / "suite-stable", report / "suite-dev"]
+    for folder in folders:
         shutil.copytree(template, folder)
-        print(f"Running {label} regression suite in {folder}", flush=True)
-        rows.append(run_suite(folder, binary))
+    # The driver processes use disjoint directories. map preserves compiler order.
+    print(f"Running stable and dev regression suites in {report}", flush=True)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        rows = list(pool.map(run_suite, folders, (stable, dev)))
     result = compare_suites(*rows, read(CONFIG / "baselines/compatibility.json"))
     write(report / "suite-diff.json", result)
     return result

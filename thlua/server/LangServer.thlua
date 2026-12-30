@@ -1,21 +1,15 @@
 
 const json = require "thlua.server.json"
-const Exception = require "thlua.Exception"
 const lpath = require "path"
-const ErrorCodes = require "thlua.server.protocol".ErrorCodes
-const CodeEnv = require "thlua.code.CodeEnv"
-const FileState = require "thlua.server.FileState"
-const class = require "thlua.class"
+const class = require@<let.clazz> "thlua.class"
 const platform = require "thlua.platform"
-const uv = require@<let.uv_async_t> "luv"
+const uv = require "luv"
 const stdio = require "thlua.server.stdio"
-const LuaPromise = require@<let.LuaPromise> "thlua.utils.LuaPromise"
+const Future = require@<let.Future> "thlua.utils.Future"
 const ApiProvider = require "thlua.server.ApiProvider"
 
 (@do
-	let.clazz=import($class).clazz
 	let.lsp=import("thlua.server.protocol").lsp
-	let.node=import("thlua.code.Node").node
 end)
 
 const LangServer = class@<lsp.LangServer, clazz.LevelLogger>()
@@ -32,79 +26,56 @@ function.open LangServer:ctor(vGlobalPath:OrNil(String))
 	self._watchFileRegistered = false @ Boolean
 	self._methodHandler = {
 		initialize={
-			fallback=false,
 			call=function(vParam)
 				return self:onInitialize(vParam)
 			end,
 		},
-		shutdown={
-			fallback=false,
-			call=function()
-				self:onShutdown()
-			end,
-		},
-		exit={
-			fallback=false,
-			call=function()
-				self:onExit()
-			end,
-		},
 		["workspace/didChangeWatchedFiles"]={
-			fallback=false,
 			call=function(vParam)
 				nApiProvider:onDidChangeWatchedFiles(vParam)
 			end,
 		},
 		["textDocument/didOpen"]={
-			fallback=false,
 			call=function(vParam)
 				nApiProvider:onDidOpen(vParam)
 			end,
 		},
 		["textDocument/didChange"]={
-			fallback=false,
 			call=function(vParam)
 				nApiProvider:onDidChange(vParam)
 			end,
 		},
 		["textDocument/didSave"]={
-			fallback=false,
 			call=function(vParam)
 				nApiProvider:onDidSave(vParam)
 			end,
 		},
 		["textDocument/didClose"]={
-			fallback=false,
 			call=function(vParam)
 				nApiProvider:onDidClose(vParam)
 			end,
 		},
 		["textDocument/completion"]={
-			fallback=json.array({}),
 			call=function(vParam)
 				return nApiProvider:onCompletion(vParam)
 			end,
 		},
 		["textDocument/definition"]={
-			fallback=json.array({}),
 			call=function(vParam)
 				return nApiProvider:onDefinition(vParam)
 			end,
 		},
 		["textDocument/typeDefinition"]={
-			fallback=json.array({}),
 			call=function(vParam)
 				return nApiProvider:onTypeDefinition(vParam)
 			end,
 		},
 		["textDocument/references"]={
-			fallback=json.array({}),
 			call=function(vParam)
 				return nApiProvider:onReferences(vParam)
 			end,
 		},
 		["textDocument/hover"]={
-			fallback=json.array({}),
 			call=function(vParam)
 				return nApiProvider:onHover(vParam)
 			end,
@@ -148,154 +119,6 @@ function LangServer:makeStageApi():Ret(clazz.StageApi)
 	}
 end
 
-function LangServer:mainLoop()
-	self:notify("$/status/report", {
-		text="hello",
-		tooltip="hello",
-	})
-	self:info("global path:", self._globalPath)
-	local rpcAsync = nil@!uv_async_t
-	rpcAsync = uv.new_async(function()
-		self:_readRequest():next@<Nil>(function(msg)
-			self:_handleRequest(msg)
-			rpcAsync:send()
-		end)
-	end)
-	rpcAsync:send()
-	uv.run()
-end
-
-local function reqToStr(vRequest:lsp.RequestMessage):Ret(String)
-	return "["..tostring(vRequest.method)..(vRequest.id and ("$"..vRequest.id) or "").."]"
-end
-
-function.nocheck LangServer:_handleRequest(request:lsp.RequestMessage)
-	local methodName = request.method
-	self:log("on server message", methodName)
-	if methodName and methodName:sub(1,1) == "$" then
-		-- self:error("error message", methodName, json.encode(request))
-	elseif not methodName then
-		-- self:info("response message:", json.encode(request))
-	end
-	local nId = request.id
-	if not methodName then
-		if nId then
-			self:writeError(nId, ErrorCodes.ParseError, "method name not set", "")
-		else
-			self:warn(reqToStr(request), "method name not set")
-		end
-		return
-	end
-	const handler = self._methodHandler[methodName]
-	if not handler then
-		if nId then
-			self:writeError(nId, ErrorCodes.MethodNotFound, "method not found", "method="..tostring(methodName))
-		else
-			self:warn(reqToStr(request), "method not found")
-		end
-		return
-	end
-	const ok, result = xpcall(handler.call, function(err)
-		return tostring(err) --  .." "..tostring(debug.traceback())
-	end, request.params)
-	const response = ok and result or handler.fallback
-	if not ok then
-		self:error("request handle method="..methodName..",error="..tostring(result))
-	end
-	if response then
-		if nId then
-			self:writeResult(nId, response)
-			-- self:info("write response:$"..tostring(nId))
-		else
-			self:warn(reqToStr(request), "request without id ")
-		end
-	else
-		if nId then
-			self:warn(reqToStr(request), "request with id but no response")
-		end
-	end
-end
-
-function LangServer:_readRequest():Ret(LuaPromise(lsp.RequestMessage))
-	-- 1 get header
-	local nLength:Integer = -1
-	const nHeadPromise = LuaPromise.new@<Nil>()
-	const function readhead()
-		stdio.readline():next@<Nil>(function(line)
-			if not line then
-				nHeadPromise:reject("read failed")
-				return
-			end
-			line = line:gsub("\13", "")
-			if line == "" then
-				nHeadPromise:resolve(nil)
-				return
-			end
-			local key, val = line:match("([^:]+): (.+)")
-			if not key or not val then
-				nHeadPromise:reject("header format error:"..line)
-			end
-			if key == "Content-Length" then
-				const toInt = math.tointeger(val)
-				if not toInt then
-					nHeadPromise:reject("Content-Length can't convert to integer"..tostring(val))
-					return
-				else
-					nLength = toInt
-				end
-			end
-			readhead()
-		end)
-	end
-	readhead()
-
-	-- 2 get body
-	const nBodyPromise = LuaPromise.new@<lsp.RequestMessage>()
-	nHeadPromise:next@<Nil>(function(_)
-		if nLength < 0 then
-			nBodyPromise:reject("Content-Length failed in rpc")
-			return
-		end
-		stdio.readlen(nLength):next@<Nil>(function(data)
-			data = data:gsub("\13", "")
-			local obj, err = json.decode(data)
-			if type(obj) ~= "table" then
-				nBodyPromise:reject("json decode error:"..tostring(err))
-				return
-			end
-			const req = obj @? lsp.RequestMessage
-			if req.jsonrpc ~= "2.0" then
-				nBodyPromise:reject("json-rpc is not 2.0, "..tostring(req.jsonrpc))
-				return
-			end
-			nBodyPromise:resolve(obj)
-		end, function(err)
-			nBodyPromise:reject(err)
-		end)
-	end):forget()
-	return nBodyPromise
-end
-
-function LangServer:writeError(vId:Union(Integer, String, Nil), vCode:Integer, vMsg:String, vData:String):Ret()
-	self:_write({
-		jsonrpc = "2.0",
-		id = vId,
-		error = {
-			code = vCode,
-			message = vMsg,
-			data = vData,
-		}
-	})
-end
-
-function LangServer:writeResult(vId:Union(Integer, String, Nil), vResult:Truth):Ret()
-	self:_write({
-		jsonrpc = "2.0",
-		id = vId,
-		result = vResult,
-	})
-end
-
 function LangServer:requestClient(vMethod:String, vParams:Truth):Ret()
 	const genId = self._reqIdCounter + 1
 	self._reqIdCounter = genId
@@ -316,18 +139,10 @@ function LangServer:notify(vMethod:String, vParams:Truth):Ret()
 end
 
 function LangServer:_write(vPacket:Truth)
+	if self.shutdown then return end
 	local data:String = json.encode(vPacket)
 	data = ("Content-Length: %d\r\n\r\n%s"):format(#data, data)
 	stdio.writeout(data)
-	--[[
-	if platform.iswin() then
-		data = ("Content-Length: %d\n\n%s"):format(#data, data)
-	else
-		data = ("Content-Length: %d\r\n\r\n%s"):format(#data, data)
-	end
-	io.write(data)
-	io.flush()
-	]]
 end
 
 local MessageType = {}
@@ -428,6 +243,10 @@ function LangServer:onInitialize(vParams:lsp.InitializeParams):Ret(lsp.Initializ
 		self.initialize = true
 	end
 	_G.print=function(...:Any)
+		if self.shutdown then
+			stdio.writeerr(self:packToString(3, "[print]", ...).."\n")
+			return
+		end
 		self:notify("window/logMessage", {
 			message = self:packToString(3, "[print]", ...),
 			type = MessageType.INFO,
@@ -470,23 +289,11 @@ function LangServer:onInitialize(vParams:lsp.InitializeParams):Ret(lsp.Initializ
 end
 
 function LangServer:onShutdown()
-	self.shutdown=true
-	os.exit()
-end
-
-function LangServer:onExit()
-	if self.shutdown then
-		os.exit()
-	else
-		os.exit()
-	end
-end
-
-function LangServer:debugTest()
-	--const a = assert(io.open("d:/debug.txt", "w"))
-	const a = assert(io.open("/mnt/d/debug.txt", "w"))
-	a:write("yesyesyes")
-	a:close()
+	if self.shutdown then return end
+	self.shutdown = true
+	self._provider:cancelCheck()
+	-- Rust stops taking ticks after shutdown. Only deliver outstanding Future notifications.
+	Future.flush()
 end
 
 return LangServer

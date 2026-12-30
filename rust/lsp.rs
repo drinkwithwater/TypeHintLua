@@ -1,5 +1,5 @@
 use crate::runtime::Runtime;
-use mlua::{Error, Function, LuaSerdeExt, Result, SerializeOptions, Table};
+use mlua::{Error, Function, LuaSerdeExt, ObjectLike, Result, SerializeOptions, Table};
 use serde_json::{json, Value};
 use std::{
     io::{self, BufRead, Read, Write},
@@ -148,7 +148,9 @@ pub fn serve(runtime: Runtime, global: Option<&str>) -> Result<u8> {
                 Some("shutdown") => {
                     if let Some(id) = id {
                         shutdown = true;
-                        server.set("shutdown", true)?;
+                        // No scheduler ticks run after shutdown. Finish cancellation
+                        // in Lua before acknowledging it, without draining other work.
+                        server.call_method::<()>("onShutdown", ())?;
                         write_packet(json!({"jsonrpc":"2.0", "id":id, "result":null}))?;
                     }
                 }

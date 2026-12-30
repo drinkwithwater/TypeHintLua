@@ -1,5 +1,6 @@
 
 const Exception = require "thlua.Exception"
+const ManagedCoroutine = require "thlua.schedule.ManagedCoroutine"
 const Node = require "thlua.code.Node"
 const BaseSpaceCom = require "thlua.space.BaseSpaceCom"
 const class = require "thlua.class"
@@ -21,8 +22,8 @@ function BuiltinFnCom:flatCall(vNode:clazz.IBaseNode, ...:clazz.USpaceAny):Ret(c
     if ok then
         return ret
     else
-        if Exception.is(ret) then
-            error(ret)
+        if Exception.is(ret) or ManagedCoroutine.isPropagating(ret) then
+            error(ret, 0)
         else
             error(vNode:toExc(tostring(ret)))
         end

@@ -1,0 +1,138 @@
+const Cancelled = require "thlua.schedule.Cancelled"
+
+(@do
+	let.clazz = import("thlua.class").clazz
+	clazz.CoroutineFailure = Struct {
+		reason=Any,
+		stack=String,
+	}
+	let.State = Union("new", "running", "yield", "wait", "done", "failed", "cancelled")
+end)
+
+const ManagedCoroutine = {}
+ManagedCoroutine.__index = ManagedCoroutine
+
+function:class(clazz.ManagedCoroutine) ManagedCoroutine.new(body:Fn(), onReady:Fn(), beforeWait:OrNil(Fn(Truth)))
+	return setmetatable({.class
+		_co=coroutine.create(body),
+		_onReady=onReady,
+		_beforeWait=beforeWait,
+		_state="new" @ State,
+		_detach=nil @ OrNil(Fn()),
+		_cancel=nil @ OrNil(clazz.Cancelled),
+		_cause=nil @ OrNil(clazz.CoroutineFailure),
+	}, ManagedCoroutine)
+end
+
+function ManagedCoroutine:getThread()
+	return self._co
+end
+
+-- A parked task belongs to its scheduler, never to a global list of checks.
+const running = {} @ Dict(Thread, clazz.ManagedCoroutine)
+
+function ManagedCoroutine.current():Ret(OrNil(clazz.ManagedCoroutine))
+	return running[coroutine.running()]
+end
+
+function ManagedCoroutine:getFailure()
+	return self._cause
+end
+
+-- Only new hint errors acquire a new source location. Rewrapping a delivered
+-- error would turn every edge of the dependency graph into another diagnostic.
+function ManagedCoroutine.isPropagating(reason:Any):Ret(Boolean)
+	const current = ManagedCoroutine.current()
+	const cause = current and current:getFailure()
+	return Cancelled.is(reason) or not not (cause and cause.reason == reason)
+end
+
+function ManagedCoroutine:propagate(cause:clazz.CoroutineFailure)
+	self._cause = cause
+	error(cause.reason, 0)
+end
+
+function ManagedCoroutine:checkCancelled()
+	if self._cancel then
+		error(self._cancel, 0)
+	end
+end
+
+function ManagedCoroutine:suspend(stay:Boolean)
+	self:checkCancelled()
+	assert(ManagedCoroutine.current() == self and coroutine.isyieldable(), "cannot suspend outside this task")
+	self._state = stay and "yield" or "wait"
+	coroutine.yield()
+	self:checkCancelled()
+end
+
+-- The owner's wait hook can veto the subscription (e.g. a ready operation).
+function ManagedCoroutine:beforeWait(future:Truth)
+	self:checkCancelled()
+	assert(ManagedCoroutine.current() == self and coroutine.isyieldable(), "Future needs a yieldable task")
+	const before = self._beforeWait
+	if before then before(future) end
+end
+
+function ManagedCoroutine:waitForFuture(detach:Fn())
+	self._detach = detach
+	self:suspend(false)
+end
+
+function ManagedCoroutine:ready()
+	if self._detach and not self._cancel then
+		self._detach = nil
+		self._onReady()
+	end
+end
+
+function ManagedCoroutine:step():Ret(State)
+	const co = self._co
+	assert(coroutine.status(co) == "suspended", "task is not resumable")
+	self._state = "running"
+	running[co] = self
+	const ok, err = coroutine.resume(co)
+	running[co] = nil
+	if self._cancel then
+		self._state = "cancelled"
+		if not ok and err ~= self._cancel then
+			print("task cleanup failed", err)
+		end
+		if coroutine.status(co) ~= "dead" or not ok then
+			coroutine.close(co)
+		end
+	elseif not ok or self._state == "running" and coroutine.status(co) ~= "dead" then
+		-- A bare yield has no corresponding wakeup or scheduler contract.
+		const reason = ok and "unexpected yield outside ManagedCoroutine:suspend" or err
+		const cause = self._cause
+		if not cause or cause.reason ~= reason then
+			self._cause = {reason=reason, stack=debug.traceback(co)}
+		end
+		self._state = "failed"
+		coroutine.close(co)
+	elseif self._state == "running" then
+		self._state = "done"
+		self._cause = nil
+	end
+	return self._state
+end
+
+function ManagedCoroutine:cancel(reason:clazz.Cancelled)
+	const state = self._state
+	if self._cancel or state == "done" or state == "failed" then return end
+	self._cancel = reason
+	const detach = self._detach
+	if detach then
+		self._detach = nil
+		detach()
+	end
+	if state == "new" then
+		coroutine.close(self._co)
+		self._state = "cancelled"
+	elseif state ~= "running" then
+		-- Resume into the protected wait, so the body can run synchronous cleanup.
+		self:step()
+	end
+end
+
+return ManagedCoroutine

@@ -216,11 +216,15 @@ class RecursiveAdapterTests(unittest.TestCase):
 
     def test_state_gaps_are_exact_and_rollback_is_observable(self):
         original = graphs.fixed()["GRAPH-05"]
-        gap = suite.registry()[2]["GRAPH-05"]
         actual = deepcopy(graphs.STATE)
-        actual["failure"] = deepcopy(gap["observed"][0]["actual"])
+        # Recreate the historical dead producer independently of the live gap list.
+        actual["failure"].update(afterFailure="pending", firstOrphan=True, directOrphan=True,
+                                 reverseOrphan=True, directFinished=False, reverseFinished=False)
+        gap = dict(instance=original, observed=[dict(id="failure", expected=graphs.STATE["failure"],
+                                                     actual=deepcopy(actual["failure"]))])
         with patch.object(graphs, "run_lua", return_value=actual):
             bad = replay.observe("GRAPH-05", graphs, original)
+            self.assertEqual(suite.classify(original, bad["failures"], None), "REGRESSION")
             self.assertEqual(suite.classify(original, bad["failures"], gap), "KNOWN_GAP")
             actual["publication"]["pending"] = "absent"
             failures = replay.observe("GRAPH-05", graphs, original)["failures"]

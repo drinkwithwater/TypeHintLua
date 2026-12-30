@@ -10,7 +10,7 @@ from . import contexts, finite, graphs, sources, structures, tuples
 from . import graph_combined, graph_generated, graph_permissions, graph_recovery, graph_signatures
 from . import inst_calls, inst_recursive, inst_relations, inst_state, inst_templates, inst_tuples
 from . import inst_cycles, inst_recovery, inst_reuse, inst_universal
-from . import space_names, space_eval, space_edits, space_publication, space_points
+from . import space_names, space_eval, space_edits, space_publication, space_points, space_schedule
 from .host import HERE, binary
 from .replay import canonical, comparisons, load_record, observe, save, shrink, validate_failures
 
@@ -24,7 +24,8 @@ ADAPTERS = {"FIN": finite, "STR": structures, "CTX": contexts, "SRC": sources,
             "INST-08": inst_state, "INST-09": inst_state, "INST-10": inst_templates,
             "INST-11": inst_reuse, "INST-12": inst_reuse, "INST-13": inst_universal,
             "INST-14": inst_universal, "INST-15": inst_cycles, "INST-16": inst_recovery,
-            "INST-17": inst_cycles, "SPACE-16": space_publication, "SPACE-17": space_points}
+            "INST-17": inst_cycles, "SPACE-16": space_publication, "SPACE-17": space_points,
+            "SPACE-18": space_schedule}
 ADAPTERS.update({f"SPACE-{n:02}": module for module, numbers in (
     (space_names, range(1, 7)), (space_eval, range(7, 14)), (space_edits, range(14, 16))
 ) for n in numbers})

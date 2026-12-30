@@ -1,0 +1,212 @@
+const ManagedCoroutine = require "thlua.schedule.ManagedCoroutine"
+const Cancelled = require "thlua.schedule.Cancelled"
+const uv = require "luv"
+
+(@do
+	let.clazz = import("thlua.class").clazz
+	let.State = Union("pending", "resolved", "rejected", "cancelled")
+end)
+
+-- One host queue per VM. A completion never resumes Lua on the producer's
+-- stack. The queue owns the work; uv is allowed to coalesce send calls.
+const Future = {}
+const methods = {}
+const meta = {__index=methods}
+local queue = {} @ List(Fn())
+local flushing = false @ Boolean
+local scheduled = false @ Boolean
+local handle = nil @! import("luv").uv_async_t
+
+const function schedule()
+	if not scheduled then
+		scheduled = true
+		handle:send()
+	end
+end
+
+const function dispatch()
+	if flushing then return end
+	flushing = true
+	const batch = queue
+	queue = {}
+	for _, fn in ipairs(batch) do
+		const ok, err = pcall(fn)
+		if not ok then
+			print("Future callback failed", err)
+		end
+	end
+	flushing = false
+	-- Nested uv.run() may have consumed a wakeup inside a callback.
+	if #queue > 0 then schedule() end
+end
+
+handle = uv.new_async(function()
+	scheduled = false
+	dispatch()
+end)
+
+const function post(fn:Fn())
+	queue[#queue + 1] = fn
+	schedule()
+end
+
+-- Shutdown stops the Rust tick loop. Only finish already posted notifications.
+function Future.flush()
+	if flushing then return end
+	while #queue > 0 do dispatch() end
+end
+
+function:class(let.Future) Future.new@<T>(fn:OrNil(Fn():Ret(T)), cancelOwner:OrNil(Fn()))
+	const caller = ManagedCoroutine.current()
+	if caller then caller:checkCancelled() end
+	const self = setmetatable({.class
+		__type = nil @? T,
+		_state = "pending" @ State,
+		_value = nil @ OrNil(T),
+		_reason = nil @ Any,
+		_coroutine = nil @ OrNil(clazz.ManagedCoroutine),
+		_cancelOwner = cancelOwner,
+		_failure = nil @ OrNil(clazz.CoroutineFailure),
+		_waiters = {} @ Dict(clazz.ManagedCoroutine, True),
+		_callbacks = {} @ List(Fn()),
+	}, meta)
+	if fn then
+		const body = fn
+		local result = nil @ OrNil(T)
+		local advance = nil @! Fn()
+		advance = function()
+			if self._state ~= "pending" then return end
+			const managed = assert(self._coroutine)
+			const state = managed:step()
+			if state == "done" then
+				self._coroutine = nil
+				self:resolve(result @? T)
+			elseif state == "failed" then
+				const cause = assert(managed:getFailure())
+				self._coroutine = nil
+				self._failure = cause
+				self:reject(cause.reason)
+			elseif state == "yield" then
+				post(advance)
+			end
+		end
+		self._coroutine = ManagedCoroutine.new(function()
+			result = body()
+		end, function()
+			post(advance)
+		end)
+		advance()
+	end
+	return self
+end
+
+function.open Future.is(value):isguard(let.Future(Any))
+	return getmetatable(value) == meta
+end
+
+function methods:_notify()
+	self._coroutine = nil
+	self._cancelOwner = nil
+	const waiters, callbacks = self._waiters, self._callbacks
+	self._waiters, self._callbacks = {}, {}
+	for waiter in pairs(waiters) do waiter:ready() end
+	for _, cb in ipairs(callbacks) do post(cb) end
+end
+
+function methods:resolve(value:$self.__type):Ret(Boolean)
+	if self._state ~= "pending" or self._coroutine then return false end
+	self._state = "resolved"
+	self._value = value
+	self:_notify()
+	return true
+end
+
+function methods:reject(reason:Any):Ret(Boolean)
+	if self._state ~= "pending" or self._coroutine then return false end
+	self._state = Cancelled.is(reason) and "cancelled" or "rejected"
+	self._reason = reason
+	if not self._failure and self._state == "rejected" then
+		self._failure = {reason=reason, stack=debug.traceback()}
+	end
+	self:_notify()
+	return true
+end
+
+function methods:cancel():Ret(Boolean)
+	if self._state ~= "pending" then return false end
+	const owner = self._cancelOwner
+	if owner then
+		owner()
+		return true
+	end
+	const reason = Cancelled.new("future cancelled")
+	self._state = "cancelled"
+	self._reason = reason
+	const managed = self._coroutine
+	if managed then managed:cancel(reason) end
+	self:_notify()
+	return true
+end
+
+function methods:pwait():Ret(True, $self.__type):Ret(False, Any)
+	if self._state == "pending" then
+		const current = assert(ManagedCoroutine.current(), "Future wait requires a managed task")
+		assert(current ~= self._coroutine, "a task cannot wait on its own result")
+		current:beforeWait(self)
+		self._waiters[current] = true
+		current:waitForFuture(function()
+			self._waiters[current] = nil
+		end)
+	end
+	if self._state == "resolved" then
+		return true, self._value @? $self.__type
+	end
+	return false, self._reason
+end
+
+function methods:wait():Ret($self.__type)
+	const ok, result = self:pwait()
+	if not ok then
+		const cause = self._failure
+		const current = ManagedCoroutine.current()
+		if cause and current then current:propagate(cause) end
+		error(result, 0)
+	end
+	return result
+end
+
+function methods:callback(onSuccess:Fn($self.__type), onFailure:OrNil(Fn(Any)))
+	const function notify()
+		if self._state == "resolved" then
+			onSuccess(self._value @? $self.__type)
+		elseif onFailure then
+			onFailure(self._reason)
+		else
+			error(self._reason, 0)
+		end
+	end
+	if self._state == "pending" then
+		const callbacks = self._callbacks
+		callbacks[#callbacks + 1] = notify
+	else
+		post(notify)
+	end
+end
+
+function methods:isPending()
+	return self._state == "pending"
+end
+
+function methods:isResolved()
+	return self._state == "resolved"
+end
+
+function methods:isRejected()
+	return self._state == "rejected"
+end
+
+function methods:isCancelled()
+	return self._state == "cancelled"
+end
+
+return Future

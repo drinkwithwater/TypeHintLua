@@ -62,4 +62,4 @@
 
 **临时假设的范围**　[QueryContext](../../../thlua/type/QueryContext.thlua) 在当前调用路径上记录正在核对的命题。对同一包含方向的递归访问可暂取真，反向仍须检查。交叠允许交换方向，不能借用包含假设。回调正常返回或抛错后均撤销标记。[G18](../../../test/internal/probes/18_query_context_isolation.lua) 在内层抛错后用同一上下文重新发问，两个返回假的回调都不再被跳过。
 
-**最终关系的范围**　临时命中不能直接发布。[G11](../../../test/internal/probes/11_recursive_relation_guard.lua) 的两层环只改第二层字段，两个方向的包含都失败，独立的同形环仍等价。已完成的对象关系只限原管理器和稳定描述，跨会话出现相同编号也不能复用，见 [G13](../../../test/internal/probes/13_cross_manager_identity.lua)。[声明依赖](../recursive/01-model.md)规定哪些回路可以延后解析。[GRAPH-05](../recursive/04-state.md)另测关系生产任务退出后仍有请求在等待。跨编辑中断后是否复用旧任务，留给[第 10 章](boundaries.md)。更多实现细节见[现有类型运算说明](../../type-algebra.md)。
+**最终关系的范围**　临时命中不能直接发布。[G11](../../../test/internal/probes/11_recursive_relation_guard.lua) 的两层环只改第二层字段，两个方向的包含都失败，独立的同形环仍等价。已完成的对象关系只限原管理器和稳定描述，跨会话出现相同编号也不能复用，见 [G13](../../../test/internal/probes/13_cross_manager_identity.lua)。[声明依赖](../recursive/01-model.md)规定哪些回路可以延后解析。[GRAPH-05](../recursive/04-state.md)核对关系生产任务失败时原请求与重试都能收到构造错误。跨编辑中断后是否复用旧任务，留给[第 10 章](boundaries.md)。更多实现细节见[现有类型运算说明](../../type-algebra.md)。

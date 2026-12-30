@@ -3,6 +3,7 @@ const OpenTable = require "thlua.type.object.OpenTable"
 const AutoTable = require "thlua.type.object.AutoTable"
 const RefineTerm = require "thlua.term.RefineTerm"
 const Exception = require "thlua.Exception"
+const ManagedCoroutine = require "thlua.schedule.ManagedCoroutine"
 const class = require@<let.clazz> "thlua.class"
 const TableBuilder = {}
 const TermTuple = require "thlua.tuple.TermTuple"
@@ -139,6 +140,7 @@ function TableBuilder:build():Ret(clazz.BaseObject)
 	const nLongHint = self:_makeLongHint()
 	const ok, err = pcall(self._hintInfo.caller, nLongHint)
 	if not ok then
+		if ManagedCoroutine.isPropagating(err) then error(err, 0) end
 		error(Exception.new(tostring(err), self._node))
 	end
 	const nStack = self._stack

@@ -1,0 +1,185 @@
+
+const Exception = require@<let.Exception> "Exception"
+
+const Future = {}
+const FutureVtbl = {}
+const FutureMeta = {
+    __index=FutureVtbl
+}
+
+local MainThreadCall = nil @! Fn(Fn())
+
+-- The state enumeration of the promise.
+local PENDING = 0
+local REJECTED = 1
+local RESOLVED = 2
+
+const function xerror(excOrReason:Truth):Ret(Exception)
+    -- TODO maybe chain exc stack??
+    return Exception.is(excOrReason) and excOrReason or Exception.new(excOrReason, debug.traceback(nil, 2))
+end
+
+function:class(let.Future) Future.new@<T>(vSyncFn:OrNil(Fn():Ret(T))):extends($do
+    if nil@!Equal(Truth, T) then
+        return false
+    else
+        return nil@!Future(Truth)
+    end
+end)
+    const self = setmetatable({.class
+        __type = false @? T,
+        _stack = debug.traceback(nil, 2),
+        _state = PENDING @ Union($PENDING, $REJECTED, $RESOLVED),
+        _value = nil @ OrNil(T),
+        _exception = nil @ OrNil(Exception),
+        -- lua层的future有thread，c#层的future没有thread
+        _thread = false @! OrFalse(Thread),
+        -- callback的状态
+        _cbList = false @ OrFalse(List(Fn(Boolean, Union(T, Exception)))),
+        -- wait的状态
+        _coList = false @ OrFalse(List(Thread)),
+    }, FutureMeta)
+    if vSyncFn then
+        const co = coroutine.create(function(syncFn:Fn():Ret(T))
+            const ok, ret = xpcall(syncFn, xerror)
+            MainThreadCall(function()
+                Future.complete(self, ok, ret)
+            end)
+        end)
+        self._thread = co
+        const ok, err = coroutine.resume(co, vSyncFn)
+        if not ok then
+            print("ERROR when future start:", err)
+        end
+    end
+    return self
+end
+
+function Future.init(vMainThreadCall:Fn(Fn()))
+    MainThreadCall = vMainThreadCall
+end
+
+function.open Future.is(v):isguard(let.Future(Truth))
+    return getmetatable(v) == Future
+end
+
+function Future.complete(self:Future(Truth), ok:Boolean, ret:Any)
+    if ok then
+        self._state = RESOLVED
+        self._value = ret @> $self.__type
+    else
+        ret = Exception.is(ret) and ret or Exception.new(ret @ Truth, self._stack)
+        self._state = REJECTED
+        self._exception = ret @> Exception
+    end
+    const coList = self._coList
+    self._coList = false
+    if coList then
+        for i=1,#coList do
+            const co = coList[i]!
+            const ok1, err = coroutine.resume(co, ok, ret)
+            if not ok1 then
+                print("ERROR when future complete trigger resume:", err, self._stack)
+            end
+        end
+    end
+    const cbList = self._cbList
+    self._cbList = false
+    if cbList then
+        for i=1,#cbList do
+            const cb = cbList[i]!
+            const ok1, err = xpcall(cb, xerror, ok, ret)
+            if not ok1 then
+                print("ERROR when future complete trigger callback:", err)
+            end
+        end
+    end
+    if not ok then
+        print("ERROR: forget error:", tostring(ret))
+    end
+end
+
+function FutureVtbl:pwait():Ret(True, $self.__type):Ret(False, Any)
+    const co, ismain = coroutine.running()
+    assert(not ismain, "can't wait in main coroutine")
+    if self._state == PENDING then
+        const coList = self._coList
+        if not coList then
+            self._coList = {co}
+        else
+            coList[#coList + 1] = co
+        end
+        const ok, ret = coroutine.yield()
+        if not ok then
+            return false, ret
+        else
+            return true, ret @? $self.__type
+        end
+    else
+        if self._state == REJECTED then
+            return false, self._exception
+        elseif self._state == RESOLVED then
+            return true, self._value @> $self.__type
+        end
+    end
+end
+
+function FutureVtbl:wait():Ret($self.__type)
+    const ok, ret = self:pwait()
+    if ok then
+        return ret
+    else
+        error(ret)
+    end
+end
+
+function FutureVtbl:callback(onSuccess:Fn($self.__type), onFail:OrNil(Fn(Exception)))
+    const callback = function.nocheck(succ:Boolean, result:Union($self.__type, Exception))
+        if succ then
+            const ok, ret = xpcall(onSuccess, xerror, result)
+            if not ok then
+                print("ERROR: callback", ret)
+            end
+        else
+            if onFail then
+                const ok, ret = xpcall(onFail, xerror, result)
+                if not ok then
+                    print("ERROR: callback", ret)
+                end
+            else
+                print("ERROR: forget error", result)
+            end
+        end
+    end
+    const state = self._state
+    if state ~= PENDING then
+        MainThreadCall(function()
+            if state == RESOLVED then
+                callback(true, self._value @> $self.__type)
+            elseif state == REJECTED then
+                callback(false, self._exception @> Exception)
+            end
+        end)
+    else
+        const cbList = self._cbList
+        if not cbList then
+            self._cbList = {callback}
+        else
+            cbList[#cbList + 1] = callback
+        end
+    end
+end
+
+function FutureVtbl:isPending()
+    return self._state == PENDING
+end
+
+function FutureVtbl:isResolved()
+    return self._state == RESOLVED
+end
+
+function FutureVtbl:isRejected()
+    return self._state == REJECTED
+end
+
+return Future

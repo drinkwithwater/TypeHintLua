@@ -1,7 +1,70 @@
 {
-  "schemaVersion": 1,
-  "devOnly": {},
+  "schemaVersion": 2,
+  "devOnly": {
+    "integration.test_cli.CliTests.test_boot_and_playground": {
+      "reason": "Future 版 Dev 起，boot.runCheck 不再读取已移除的 _hashToTypeSet。Stage 0 在输出检查结果后还会打印对应的 forget error。",
+      "sha256": "1fafecd1940b58de1bfcce36153b2670ce769622b63e5ca4cd9cd384517c4b4c"
+    },
+    "integration.test_future.FutureTests.test_future_tasks": {
+      "reason": "Future 版 Dev 起提供受管任务、等待和取消。Stage 0 无 Future 模块，探针明确返回 unsupported。",
+      "sha256": "07a28aebb78b479e0ef74e0294ca31e117e46844fa79a3a6660cb7101e50b2c3"
+    },
+    "integration.test_lsp.LspTests.test_recheck_cancellation_and_shutdown": {
+      "reason": "Future 版 Dev 起同步撤销旧检查。Stage 0 在最后一次 tick 仍发布第 5 版诊断，关闭检查时还需一次异步回调。",
+      "sha256": "48604dd44385aeb04487749e16e5f78574fd52590aab36c6dc1ae1ab61637ee0"
+    },
+    "integration.test_lsp.LspTests.test_shutdown_during_recheck": {
+      "reason": "Future 版 Dev 起，编辑和关闭各触发一条取消清理记录。Stage 0 无受管 Future，清理文件为空。",
+      "sha256": "46cc6210e881c01e884a6fc667466de9ed99f51982b77145ca3baf9e17320826"
+    },
+    "language.conformance_algebra_sparse_categories_check": {
+      "reason": "Future 版 Dev 起，原始 TypeCollection.thlua:153 错误沿等待关系传递，移除了 Stage 0 叠加的 ScheduleManager.thlua:116 和 ScheduleTask.thlua:55 前缀。类型集合错误本身仍按原级别、位置和精确消息登记。",
+      "sha256": "0e1a8e8e79a60fe01b958d2d04b08e218aa768ac1d16c5e40f546e9e33c474c9"
+    },
+    "property.GRAPH-05": {
+      "reason": "Future 版 Dev 起，递归类型构建失败会唤醒正反向查询。Stage 0 留下悬挂的等待者，3 项中有 1 项失败。",
+      "sha256": "807919bb109efa51b481d6f49baed0470d23eec7b18f8adeeeacbbc70d2760a1"
+    },
+    "property.GRAPH-10": {
+      "reason": "Future 版 Dev 起，循环依赖的两种查询顺序都能传递同一失败并解除等待。Stage 0 的首次查询和重试等共 8 项失败。",
+      "sha256": "3465e44a9145b5027ead3c97db2f22dfc23cd54b03e7e3099e5c47ae3d7ba001"
+    },
+    "property.INST-09": {
+      "reason": "Future 版 Dev 起，模板抛错、非法结果及循环依赖会通知所有实例读者。Stage 0 有 10 项失败，涉及首次读取、重试及等待关系。",
+      "sha256": "af1afdabc089c6f803f78baf992531a2349002ef37efab40bd06f3a1e67688bb"
+    },
+    "property.INST-16": {
+      "reason": "Future 版 Dev 起，共享实例的失败和取消在主检查结束通知前传给所有读者。Stage 0 的 80 项断言中有 20 项失败。",
+      "sha256": "9a0f458f5330cf57a2b9ce4026b8eb620433652463362dac714bf09e2aeb32ba"
+    },
+    "property.SPACE-11": {
+      "reason": "Future 版 Dev 起，单个及多个读者在依赖失败后均可结束。Stage 0 三种顺序下均有读者未收到异常，共 6 项失败。",
+      "sha256": "69bdc3efec9a497fb5e214b83b0c948853a0947b76177eca3cf828226d068898"
+    },
+    "property.SPACE-16": {
+      "reason": "Future 版 Dev 起，合并失败能通知原有读者和后续读者，修复 Stage 0 的 4 项 merge-fail 偏差。校验期间可见性及校验失败后的 6 项偏差仍按原记录核对。",
+      "sha256": "d602bd284021bf28718da22f70cc563fdf662482b1bbe6bf3af9f69e3d8f8bf6"
+    },
+    "property.SPACE-18": {
+      "reason": "Future 版 Dev 起，挂起任务逐个取消，只允许同步清理，并传播类型计算错误。Stage 0 对取消、失败、诊断及 EasyMap 的 34 项断言中有 10 项失败。",
+      "sha256": "e5ad294ba88bb4ef45f75ac9dfe95d7ee378f2324da242ad4b8d8530d5645e2b"
+    }
+  },
   "revision": "b28ac15642884db80e0e9fc1e98ff50e45ec149c",
+  "changes": {
+    "sources": {
+      "remove": ["thlua/schedule/ScheduleTask.thlua", "thlua/utils/LuaPromise.thlua"],
+      "add": ["thlua/schedule/Cancelled.thlua", "thlua/schedule/ManagedCoroutine.thlua", "thlua/schedule/TypeTask.thlua", "thlua/utils/Future.thlua"]
+    },
+    "files": {
+      "remove": ["thlua/schedule/ScheduleTask.thlua", "thlua/utils/LuaPromise.thlua"],
+      "add": ["thlua/schedule/Cancelled.thlua", "thlua/schedule/ManagedCoroutine.thlua", "thlua/schedule/TypeTask.thlua", "thlua/utils/Future.thlua"]
+    },
+    "modules": {
+      "remove": ["thlua.schedule.ScheduleTask", "thlua.utils.LuaPromise"],
+      "add": ["thlua.schedule.Cancelled", "thlua.schedule.ManagedCoroutine", "thlua.schedule.TypeTask", "thlua.utils.Future"]
+    }
+  },
   "sources": [
     "lib/chrono.d.thlua",
     "lib/luv.d.thlua",

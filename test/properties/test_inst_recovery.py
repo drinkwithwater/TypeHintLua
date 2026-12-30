@@ -17,10 +17,8 @@ def passing(data):
         facts = json.loads(replay.canonical(recovery.expected(sample)))
         trace = dict(first=sample["order"][::-1], callbacks=2, pending=0)
         if sample["mode"] == "main":
-            pair = dict(a=dict(answer="pending", count=0), b=dict(answer="pending", count=0))
-            trace.update(links=dict(extra=0, missing=0), ticks=2,
-                         exit="resolved" if facts["exit"] == "ended" else facts["exit"],
-                         requests=deepcopy(facts.get("initial", pair)))
+            trace.update(links=dict(extra=0, missing=0), ticks=2, exit=facts["exit"],
+                         requests=deepcopy(facts["initial"]))
         else:
             trace.update(early=deepcopy(facts["initial"]), initial=deepcopy(facts["initial"]),
                          retry=deepcopy(facts["retry"]))
@@ -47,7 +45,7 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(a["retry"]["b2"]["answer"], recovery.ERRORS.get(path, "String"))
             self.assertEqual(a["independent"]["fresh"], dict(answer="False", count=1))
         result = self.observe(rows)
-        self.assertEqual(replay.comparisons(result), dict(checks=72, planned=72, failures=[]))
+        self.assertEqual(replay.comparisons(result), dict(checks=80, planned=80, failures=[]))
 
     def test_notifications_diagnostics_and_task_completion_are_independent(self):
         rows = passing(self.data)
@@ -87,14 +85,28 @@ class RecoveryTests(unittest.TestCase):
         self.assertNotEqual(results[0]["trace"], results[1]["trace"])
         self.assertEqual(replay.comparisons(results[0]), replay.comparisons(results[1]))
 
-    def test_shutdown_trace_cannot_be_used_as_an_active_recovery_proof(self):
+    def test_main_failure_and_cancel_must_finish_each_request_before_notification(self):
         rows = passing(self.data)
-        rows["main-cancel"]["trace"]["pending"] = 5
-        rows["main-throw"]["trace"]["exit"] = "rejected"
-        rows["main-throw"]["trace"]["requests"]["a"]["answer"] = "dead@2"
-        self.assertFalse(self.observe(rows)["failures"])
-        rows["throw-ab"]["facts"]["initial"]["a"] = dict(answer="dead@2", count=0)
-        self.assertEqual(self.observe(rows)["failures"][0]["id"], "throw-ab/initial")
+        for path, expected in (("cancel", "cancelled"), ("throw", recovery.ERRORS["throw"])):
+            facts = rows["main-" + path]["facts"]
+            for reply in facts["initial"].values():
+                self.assertEqual(reply, dict(answer=expected, count=1))
+            facts["initial"]["a"] = dict(answer="dead@2", count=0)
+            facts["finishedBeforeNotification"] = False
+            facts["links"]["pending"] = 1
+        rows["main-throw"]["facts"]["exit"] = "rejected"
+        self.assertEqual({f["id"] for f in self.observe(rows)["failures"]},
+                         {"main-throw/exit"} | {f"main-{path}/{stage}" for path in ("cancel", "throw")
+                                                for stage in ("finishedBeforeNotification", "links", "initial")})
+
+    def test_legacy_replay_retains_its_original_comparison_count(self):
+        rows = passing(self.data)
+        rows["main-cancel"]["facts"]["finishedBeforeNotification"] = False
+        self.assertEqual(self.observe(rows)["failures"][0]["id"], "main-cancel/finishedBeforeNotification")
+        prior = dict(self.data, plan="shared-instance-recovery")
+        with patch.object(recovery, "run_lua", return_value=rows):
+            result = replay.observe(CODE, recovery, prior)
+        self.assertEqual(replay.comparisons(result), dict(checks=72, planned=72, failures=[]))
 
     def test_truncated_forged_or_missing_evidence_never_passes(self):
         mutations = [

@@ -1,7 +1,7 @@
 -- Independent type-display probes. Run from the repository root using `thlua run`.
 -- Real TypeManager instances and registered HintTasks; no fake type objects.
 local TestCase = require "thlua.TestCase"
-local uv = require "luv"
+local H = require "goal.support"
 local json = require "rapidjson"
 local M = {}
 function M.count(values)
@@ -14,14 +14,7 @@ function M.equivalent(left, right)
 end
 function M.analyze(source, allowErrors)
 	local runtime = TestCase.new(source or ""):getRuntime()
-	local initialized, initializationError = false, nil
-	runtime:promiseMain("[test]"):next(function()
-		initialized = true
-	end, function(reason)
-		initializationError = tostring(reason)
-	end):forget()
-	uv.run()
-	assert(initialized, initializationError or "probe runtime did not initialize")
+	H.runCheck(runtime)
 	assert(not runtime:isReadyFail(), "probe runtime initialization failed")
 	for _, diagnostics in pairs(runtime:getAllDiagnostic()) do
 		for _, diagnostic in ipairs(diagnostics) do

@@ -52,7 +52,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     subgraph 自身检查
-        CLI["check --project . --json"] --> Runtime["CodeRuntime.promiseMain"]
+        CLI["check --project . --json"] --> Runtime["CodeRuntime.startCheck"]
         Runtime --> Globals["编译器内的全局声明"]
         Globals --> Root["磁盘 throot.thlua"]
         Root --> Inputs["LangServer / PlayGround / TestCase 及传递依赖"]
@@ -78,4 +78,4 @@ flowchart LR
 
 [批量编译](../../bootstrap/scripts/compile.lua)用与 CLI 相同的 ParseEnv.compile 逐个转换，再用 Lua 文本模式 load 验证。每份结果保存独立字节和 SHA-256。这里不执行任意模块的初始化。声明文件仅参与分析。throot.thlua 也参与编译。即使存在由宿主替代的 .thlua 实现，仍检查其语法和生成结果。
 
-动态覆盖通过另一进程重走工程入口，等待主承诺、核对就绪状态以及已加载文件的 codeEnv、openFn、stack 和 term。若内部接口发生变化，先恢复等价的观测途径。禁止用空数组或减少覆盖要求来绕过探针故障。
+动态覆盖通过另一进程重走工程入口。当前 Rust 宿主在主线程调用 `startCheck`，向返回的 Future 登记完成和失败回调，然后驱动事件循环。冻结的 Stage 0 仍使用 `promiseMain`，观测脚本按检查器实际接口选择入口，与磁盘源码版本无关。两条路径都要求收到且只收到一次成功通知，并核对就绪状态以及已加载文件的 codeEnv、openFn、stack 和 term。若内部接口发生变化，先恢复等价的观测途径。禁止用空数组或减少覆盖要求来绕过探针故障。

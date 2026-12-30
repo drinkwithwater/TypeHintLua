@@ -18,7 +18,7 @@
 
 **必须保留**　[QueryContext](../../../thlua/type/QueryContext.thlua) 的假设带有操作、对象对、方向和当前路径。[G18](../../../test/internal/probes/18_query_context_isolation.lua)验证反向包含不能借用正向假设，异常后的独立查询也不能借用。与此不同，[G10](../../../test/internal/probes/10_union_can_wait.lua) 的重试发生在依赖已经发布之后。[等待链检查](../../../thlua/schedule/ScheduleManager.thlua)发现自身依赖时不会给出子类型结论。
 
-**已确定**　允许满足所有字段要求的有限循环表。每条声明回路都必须经过可延后的位置，直接递归联合应拒绝。[GRAPH-02 和 GRAPH-06](../recursive/README.md)补测一环与二环相互比较。GRAPH-05 实测构造环异常后，同一管理器上的重试仍可能等在生产者已退出的事件上。[GRAPH-10](../recursive/07-recovery.md)另验证新管理器能独立重建。原管理器内共享必要依赖的新对象对仍可能间接等在该事件上。跨编辑中断和失败实例的原地重建尚待验证。
+**已确定**　允许满足所有字段要求的有限循环表。每条声明回路都必须经过可延后的位置，直接递归联合应拒绝。[GRAPH-02 和 GRAPH-06](../recursive/README.md)补测一环与二环相互比较。[GRAPH-05](../recursive/04-state.md)与 [GRAPH-10](../recursive/07-recovery.md)实测构造环异常后，同一管理器内的重试与间接共享该依赖的对象对均收到构造错误。新管理器能独立重建。跨编辑中断和失败实例的原地重建尚待验证。
 
 ## 07　模板构造和泛型调用
 

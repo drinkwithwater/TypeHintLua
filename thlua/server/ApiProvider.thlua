@@ -3,12 +3,11 @@ const lpath = require "path"
 const json = require "thlua.server.json"
 const Node = require@<let.node> "thlua.code.Node"
 const Exception = require "thlua.Exception"
-const FileState = require "thlua.server.FileState"
-const ErrorCodes = require "thlua.server.protocol".ErrorCodes
+const Cancelled = require "thlua.schedule.Cancelled"
+const Future = require@<let.Future> "thlua.utils.Future"
 const CodeRuntime = require "thlua.runtime.CodeRuntime"
 const CodeEnv = require "thlua.code.CodeEnv"
 const FileState = require "thlua.server.FileState"
-const class = require "thlua.class"
 const platform = require "thlua.platform"
 const SeverityEnum = require "thlua.runtime.SeverityEnum"
 const class = require@<let.clazz> "thlua.class"
@@ -266,55 +265,58 @@ function ApiProvider:publishException(vException:Union(clazz.Exception, String))
 	return nNode.path
 end
 
+function ApiProvider:cancelCheck()
+	const nBusyRuntime = self._busyRuntime
+	if nBusyRuntime then
+		-- Detach first. The old completion may already be queued.
+		self._busyRuntime = nil
+		nBusyRuntime:getScheduleManager():cancelSchedule()
+	end
+end
+
 function ApiProvider:rerun(vFileUri:String)
+	if self._server.shutdown then return end
+	self:cancelCheck()
 	for _, nFileState in pairs(self._fileStateDict) do
 		nFileState:setCheckFlag(false)
 	end
-	local rootFileUri = lpath.isfile(self._server:getRootPath().. "/throot.thlua")
-	if not rootFileUri then
-		rootFileUri = vFileUri
+	const rootFile = lpath.isfile(self._server:getRootPath().. "/throot.thlua")
+	const rootFileUri:String = rootFile and platform.path2uri(rootFile) or vFileUri
+	if not rootFile then
 		self._server:info("throot.thlua not found, run single file:", rootFileUri)
 	else
-		rootFileUri = platform.path2uri(rootFileUri)
 		self._server:info("throot.thlua found:", rootFileUri)
-	end
-	const nBusyRuntime = self._busyRuntime
-	if nBusyRuntime then
-		self._server:info("cancel")
-		nBusyRuntime:getScheduleManager():cancelSchedule()
 	end
 	const rerunCounter = self._rerunCounter + 1
 	self._rerunCounter = rerunCounter
 	const nRuntime=CodeRuntime.new(self._server:makeStageApi(), rerunCounter)
 	self._busyRuntime = nRuntime
 	self._server:info("rerun start", rerunCounter)
-	nRuntime:promiseMain(rootFileUri):next@<Nil>(function(_)
-		if self._busyRuntime == nRuntime then
-			self._finishRuntime = nRuntime
-			self._busyRuntime = nil
-			if nRuntime:isReadyFail() then
-				const nCurReadyRuntime = self._readyRuntime
-				if not nCurReadyRuntime or nCurReadyRuntime:isReadyFail() then
-					self._readyRuntime = nRuntime
-				end
-			else
-				self._readyRuntime = nRuntime
-			end
-			local nFileToList = nRuntime:getAllDiagnostic()
-			self:publishFileToDiaList(nFileToList)
-			self:publishNoAttach()
-			self._server:info("rerun finish", rerunCounter)
-			collectgarbage()
-		else
-			self._server:error("current busyRuntime is not this runtime???")
+	Future.new@<Nil>(function()
+		const ok, reason = nRuntime:startCheck(rootFileUri):pwait()
+		if self._busyRuntime ~= nRuntime then return nil end
+		self._busyRuntime = nil
+		if not ok then
+			if not Cancelled.is(reason) then error(reason) end
+			return nil
 		end
+		self._finishRuntime = nRuntime
+		const nCurReadyRuntime = self._readyRuntime
+		if not nRuntime:isReadyFail() or not nCurReadyRuntime or nCurReadyRuntime:isReadyFail() then
+			self._readyRuntime = nRuntime
+		end
+		self:publishFileToDiaList(nRuntime:getAllDiagnostic())
+		self:publishNoAttach()
+		self._server:info("rerun finish", rerunCounter)
+		collectgarbage()
+		return nil
+	end):callback(function(_)
 	end, function(err)
-		self._server:info("rerun stop by reject", rerunCounter, "err:", err)
-		--[[
-			const nUri = self:publishException(exc @? Union(clazz.Exception, String))
-			self:publishNoAttach(nUri)
-		]]
-	end):forget()
+		if self._busyRuntime == nRuntime then self._busyRuntime = nil end
+		if self._rerunCounter == rerunCounter and not self._server.shutdown then
+			self._server:error("rerun failed", rerunCounter, tostring(err))
+		end
+	end)
 end
 
 function ApiProvider:publishSyntaxError(vFileUri:String)

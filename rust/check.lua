@@ -8,7 +8,7 @@ end)(...), '\t'), '\n') end
 local Runtime = require 'thlua.runtime.CodeRuntime'
 local runtime = Runtime.new()
 local result = {done = false, items = require('thlua.server.json').array({})}
-runtime:promiseMain(file):next(function()
+runtime:startCheck(file):callback(function()
     for _, list in pairs(runtime:getAllDiagnostic()) do
         for _, diagnostic in ipairs(list) do
             local node = diagnostic.node
@@ -32,5 +32,5 @@ runtime:promiseMain(file):next(function()
 end, function(err)
     result.error = tostring(err)
     result.done = true
-end):forget()
+end)
 return result

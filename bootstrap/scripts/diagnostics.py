@@ -44,8 +44,8 @@ def parse_check(p):
     return rows
 
 
-def variants(data, revision):
-    require(data["schemaVersion"] == 1 and data["revision"] == revision, "wrong baseline revision")
+def variants(data, revision, source):
+    require(data["schemaVersion"] == 2 and data["revision"] == revision, "wrong baseline revision")
     records = {}
     for item in data["diagnostics"]:
         key = item["id"]
@@ -53,16 +53,22 @@ def variants(data, revision):
                 and item["classification"] in CATEGORIES and item["reason"].strip(),
                 "invalid or duplicate baseline entry")
         records[key] = item["diagnostic"]
+    groups = data["observations"]
+    require(set(groups) == {"S0", "S1"} and source in groups, "invalid observation groups")
     choices = {}
     used = set()
-    for label, keys in data["observations"].items():
-        require(label and isinstance(keys, list) and len(set(keys)) == len(keys), "bad observation")
-        used.update(keys)
-        rows = ordered([records[k] for k in keys])
-        require(rows not in choices.values(), "duplicate observation")
-        choices[label] = rows
-    require(choices and used == records.keys(), "orphan or empty baseline")
-    return choices
+    for name, group in groups.items():
+        require(isinstance(group, dict) and group, "empty observation group")
+        choices[name] = {}
+        for label, keys in group.items():
+            require(label and isinstance(keys, list) and len(set(keys)) == len(keys)
+                    and set(keys) <= records.keys(), "bad observation")
+            used.update(keys)
+            rows = ordered([records[k] for k in keys])
+            require(rows not in choices[name].values(), "duplicate observation")
+            choices[name][label] = rows
+    require(used == records.keys(), "orphan baseline entry")
+    return choices[source]
 
 
 def delta(a, b):
@@ -97,9 +103,9 @@ def classify(rows, choices, strict=False):
                 accepted=(not rows if strict else matched is not None))
 
 
-def check(binary, root, lock, strict=False):
+def check(binary, root, lock, source, strict=False):
     p = invoke([binary, "check", "--project", ".", "--json"], root, codes=(0, 1))
     rows = parse_check(p)
-    choices = variants(read(CONFIG / "baselines/self-check.json"), lock["revision"])
+    choices = variants(read(CONFIG / "baselines/self-check.json"), lock["revision"], source)
     return dict(raw=decode(p.stdout), diagnostics=rows, exit=p.returncode, seconds=p.seconds,
                 **classify(rows, choices, strict))

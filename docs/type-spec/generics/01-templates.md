@@ -10,7 +10,7 @@
 | 传入有序实参 | 固定 n 项要求长度等于 n，带尾部要求长度至少 n。每项都要能转为类型 | [cacheCall](../../../thlua/space/TemplateCom.thlua) 先核对元数。请求中取得实参组件并查询已有登记。[固定多一项](../../../test/cases/conformance/generics/template_arity.thlua)、[缺前缀](../../../test/cases/conformance/generics/template_missing.thlua)、[未用的普通表](../../../test/cases/conformance/generics/template_invalid_argument.thlua)均被拒绝 |
 | 执行回调 | 绑定的实参可以是尚待发布的类型组件。需要结果时再履行相应等待义务 | [回调转换](../../../thlua/type/TypeManager.thlua)按 Lua 形参数和变长标志登记，用 `buildNowaitPolyArgs` 取得实参。即使不要求最终类型，取得名字对应的组件仍可能等待。[抛错](../../../test/cases/conformance/generics/template_throw.thlua)与等待后成功分开记录 |
 | 转换结果 | 取第一个结果。无项视为 Lua nil，后续项不能修复首项 | `pcall` 的成功标志后只接收一个值。[spaceToMustType](../../../thlua/space/SpaceManager.thlua)可以接收类型、可解析的类型引用及数字、字符串、布尔字面量。[普通表](../../../test/cases/conformance/generics/template_table.thlua)即使长得像字段表也没有自动构造记录的含义 |
-| 发布 | 转换成立后还可能有未完成的依赖。失败不得发布伪造类型，已登记的请求均须有结局 | 可访问包装、可取得成员、可读取最终类型、请求协程退出分别观察。失败后仍在等待的情形见 [INST-09](05-state.md) |
+| 发布 | 转换成立后还可能有未完成的依赖。失败不得发布伪造类型，已登记的请求均须有结局 | 可访问包装、可取得成员、可读取最终类型、请求协程退出分别观察。失败如何传达给各个读者见 [INST-09](05-state.md) |
 
 同一输入可能同时有多个错误。上表给出各阶段义务，复合错误之间的诊断优先级留待另外规定。
 

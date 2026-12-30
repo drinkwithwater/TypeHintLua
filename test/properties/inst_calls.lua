@@ -2,7 +2,7 @@
 -- are trusted constants. The input only chooses a finite call history.
 local Case = require "thlua.TestCase"
 local json = require "thlua.server.json"
-local uv = require "luv"
+local H = require "goal.support"
 local file = assert(io.open("input.json", "r"))
 local input = assert(json.decode(file:read("a")))
 file:close()
@@ -53,14 +53,8 @@ end
 
 local function observe(sample)
 	local runtime = Case.new(program(sample)):getRuntime()
-	local ready, failure
-	runtime:promiseMain("[test]"):next(function()
-		ready = true
-	end, function(reason)
-		failure = tostring(reason)
-	end):forget()
-	uv.run()
-	assert(ready and not runtime:isReadyFail(), failure or "method check did not complete")
+	H.runCheck(runtime)
+	assert(not runtime:isReadyFail(), "method check did not complete")
 	local facts = {diagnostics = json.array({})}
 	for fileName, list in pairs(runtime:getAllDiagnostic()) do
 		for _, d in ipairs(list) do

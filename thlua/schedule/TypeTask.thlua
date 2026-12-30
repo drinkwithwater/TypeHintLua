@@ -1,5 +1,5 @@
 
-const Exception = require "thlua.Exception"
+const ManagedCoroutine = require "thlua.schedule.ManagedCoroutine"
 
 const SealStack = require "thlua.stack.SealStack"
 const Node = require "thlua.code.Node"
@@ -29,14 +29,15 @@ end)()
 	}
 end)
 
-const ScheduleTask = class@<clazz.ScheduleTask, false>()
+const TypeTask = class@<clazz.TypeTask, false>()
 
-function.open ScheduleTask:ctor(vScheduleManager:clazz.ScheduleManager, ...)
+function.open TypeTask:ctor(vScheduleManager:clazz.ScheduleManager, ...)
 	self._scheduleManager = vScheduleManager
 	self._waitEvent = false @ OrFalse(clazz.ScheduleEvent)
 	self._fnToProfile = {} @ Dict(AnyFunction, clazz.ProfileInfo)
 	self._runFn = false @ OrFalse(Fn():Err(clazz.Exception))
-	self._selfCo = coroutine.create(function()
+	self._events = {} @ List(clazz.ScheduleEvent)
+	self._coroutine = ManagedCoroutine.new(function()
 		const nRunFn = assert(self._runFn, "maybe wakup task before run")
 		const nScheduleManager = self._scheduleManager
 		if nScheduleManager.useProfile then
@@ -44,22 +45,51 @@ function.open ScheduleTask:ctor(vScheduleManager:clazz.ScheduleManager, ...)
 				self:hook(case, 3)
 			end, "cr")
 		end
-		const ok, nExc = pcall(nRunFn)
-		if not ok then
-			self:_handleException(nExc)
-		end
+		nRunFn()
+	end, function()
+		vScheduleManager:resumeFuture(self)
+	end, function(future)
+		vScheduleManager:waitFuture(future)
 	end)
 end
 
-function ScheduleTask:_handleException(exc:Any)
-	error(exc)
+function TypeTask:step()
+	return self._coroutine:step()
 end
 
-function ScheduleTask:getWaitEvent()
+function TypeTask:getFailure()
+	return self._coroutine:getFailure()
+end
+
+function TypeTask:suspend(stay:Boolean)
+	self._coroutine:suspend(stay)
+end
+
+function TypeTask:trackEvent(event:clazz.ScheduleEvent)
+	const events = self._events
+	events[#events+1] = event
+end
+
+function TypeTask:failEvents(cause:clazz.CoroutineFailure)
+	for _, event in ipairs(self._events) do
+		event:fail(cause)
+	end
+end
+
+function TypeTask:cancel(reason:clazz.Cancelled)
+	for _, event in ipairs(self._events) do
+		event:cancel(reason)
+	end
+	const waiting = self._waitEvent
+	if waiting then waiting:cancel(reason) end
+	self._coroutine:cancel(reason)
+end
+
+function TypeTask:getWaitEvent()
 	return self._waitEvent
 end
 
-function ScheduleTask:triggerByEvent(vEvent:clazz.ScheduleEvent, vWait:Boolean)
+function TypeTask:triggerByEvent(vEvent:clazz.ScheduleEvent, vWait:Boolean)
 	if vWait then
 		assert(not self._waitEvent)
 		self._waitEvent = vEvent
@@ -69,25 +99,27 @@ function ScheduleTask:triggerByEvent(vEvent:clazz.ScheduleEvent, vWait:Boolean)
 	end
 end
 
-function ScheduleTask:getSelfCo():Ret(Thread)
-	return self._selfCo
+function TypeTask:getSelfCo():Ret(Thread)
+	return self._coroutine:getThread()
 end
 
-function ScheduleTask:runAsync(vFunc:Fn())
+function TypeTask:runAsync(vFunc:Fn())
 	self._runFn = vFunc
 	self._scheduleManager:pushSchedule(self)
 end
 
-function ScheduleTask:makeEvent():Ret(clazz.ScheduleEvent)
-	return ScheduleEvent.new(self._scheduleManager, self)
+function TypeTask:makeEvent():Ret(clazz.ScheduleEvent)
+	const event = ScheduleEvent.new(self._scheduleManager, self)
+	self:trackEvent(event)
+	return event
 end
 
-function ScheduleTask:getNode():Ret(OrFalse(clazz.IBaseNode))
+function TypeTask:getNode():Ret(OrFalse(clazz.IBaseNode))
 	error("not implement")
 	return false
 end
 
-function ScheduleTask:hook(vCase:Union("call", "return", "line"), vDepth:OrNil(Integer))
+function TypeTask:hook(vCase:Union("call", "return", "line"), vDepth:OrNil(Integer))
 	vDepth = vDepth or 3
 	const f = debug.getinfo(vDepth, "f").func
 	if f == coroutine.yield then
@@ -136,8 +168,8 @@ function ScheduleTask:hook(vCase:Union("call", "return", "line"), vDepth:OrNil(I
 	end
 end
 
-function ScheduleTask:getFnToProfile()
+function TypeTask:getFnToProfile()
 	return self._fnToProfile
 end
 
-return ScheduleTask
+return TypeTask

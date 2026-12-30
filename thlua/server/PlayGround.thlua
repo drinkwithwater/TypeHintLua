@@ -87,20 +87,40 @@ function PlayGround:_update(vName:String, vInput:UpdateInput):Ret(UpdateOutput)
                 return nCodeEnv, nFileName
             end
         end,
-        createAsync=function.nocheck(fn)
-            return {
-                send=function()
-                    fn()
-                end,
-                close=function()
-                end,
-            }
-        end,
+		createAsync=function.nocheck(fn)
+			-- This stage returns diagnostics synchronously. A nested send requests
+			-- another iteration without recursively entering the running tick.
+			local running, pending, closed = false, false, false
+			return {
+				send=function()
+					if closed then return end
+					pending = true
+					if running then return end
+					running = true
+					while pending and not closed do
+						pending = false
+						fn()
+					end
+					running = false
+				end,
+				close=function(_, callback)
+					if closed then return end
+					closed = true
+					if callback then callback() end
+				end,
+				is_closing=function() return closed end,
+			}
+		end,
         print=function(...)
             print(...)
         end,
     })
-    nRuntime:promiseMain(vName)
+	const check = nRuntime:startCheck(vName)
+	if not check:isResolved() then
+		-- A synchronous caller cannot drive an external Future after returning.
+		nRuntime:getScheduleManager():cancelSchedule()
+		error("playground check did not finish synchronously")
+	end
     const nDiaList:List(clazz.Diagnostic) = nRuntime:getAllDiagnostic()[vName] or {}
     const nAfterDiaList:List(clazz.Diagnostic) = {}
     for i, dia in ipairs(nDiaList) do

@@ -55,7 +55,7 @@ LPeg 解析规则位于 `thlua/code/ParseEnv.lua`。解析过程同时构造 AST
 
 ### 生成并运行类型计算脚本
 
-`rust/check.lua` → `CodeRuntime:promiseMain` → `_cacheLoadFile` → `CodeEnv.new` → `CodeEnv:callTypingFn`。
+`rust/check.lua` → `CodeRuntime:startCheck` → `ScheduleManager:startSchedule` → 根任务中的 `_cacheLoadFile` → `CodeEnv.new` → `CodeEnv:callTypingFn`。
 
 `CodeEnv` 内部会调用 `ParseEnv.parse`，补充节点位置和父子关系，运行 `SearchVisitor`、`SymbolVisitor`，再由 `HintGener` 生成 typing code。`CodeEnv:_buildTypingFn` 使用 Lua `load` 加载该脚本；`callTypingFn` 传入节点列表、分析栈和全局项，得到用于后续分析的函数类型对象。
 
@@ -71,7 +71,7 @@ LPeg 解析规则位于 `thlua/code/ParseEnv.lua`。解析过程同时构造 AST
 | `term/` | 表达式分析结果与变量条件。`RefineTerm` 保存类型及类型分支对应的 `VariableCase`，不仅是一个简单类型标签。 |
 | `tuple/` | 函数参数、返回值和可变参数相关的元组表示。 |
 | `space/` | 提示环境、名字引用、类型模板和延迟求值相关对象。 |
-| `schedule/` | 使用 Lua coroutine、HintTask、SealTask 和事件依赖推进检查；`promiseSchedule` 通过异步回调安排后续工作。 |
+| `schedule/`、`utils/Future.thlua` | `ManagedCoroutine` 管理协程，`Future` 保存一次结果。`HintTask` 和 `SealTask` 继承 `TypeTask`，由 `ScheduleManager` 按类型依赖调度。 |
 
 类型运算已拆分为：`HashableTypeSet` 收集可变成员，`FrozenTypeSet` 保存成员快照及延迟结果，`TypeSetInterner` 负责身份驻留和哈希冲突，`TypeCollection` 做语义规范化。集合身份相同不是类型语义等价的唯一条件；集合并/交/差按成员身份工作。
 
@@ -79,7 +79,9 @@ LPeg 解析规则位于 `thlua/code/ParseEnv.lua`。解析过程同时构造 AST
 
 `unionReady`/`intersectReady` 禁止隐式等待，`tryResolveType` 查询是否已有最终类型，`resolveType`/`resolveUnion`/`resolveIntersect` 可在注册任务内等待。`checkedUnion` 是解析联合的兼容名称。成员集合就绪与最终类型就绪仍分离，递归类型没有被强制全部展开。TypedObject 单次发布复制输入、公开字段查询返回快照；跨管理器类型不能混入集合或关系缓存。公开 API 的稳定性不禁止 Open/Auto 推导状态正常推进，也不提供增量失效机制。
 
-`CodeRuntime:promiseMain` 初始化 TypeManager、StackManager、SpaceManager，加载标准库声明，再分析根文件。`StageApi` 中的 `searchPath`、`parseFile`、`parseGlobal`、`createAsync` 等接口使同一检查器能够服务于 CLI、LSP 等入口。
+`CodeRuntime:startCheck` 初始化 TypeManager、StackManager、SpaceManager，安排加载标准库和分析根文件，返回 `Future(Nil)`。诊断仍由对应的运行时保存。`StageApi` 的 `searchPath`、`parseFile` 和 `parseGlobal` 同步返回，`createAsync` 决定下一轮何时执行。
+
+**等待发生在受管任务内。** CLI 向检查结果登记回调，Rust 排空队列后读取结果。LSP 的外层任务用 `pwait()` 等待，类型任务用 `ScheduleEvent` 记录阶段依赖，也能等待外部 Future。任务失败会把原错交给未发布阶段的当前和后续读者。取消则逐个恢复本轮挂起任务，只允许同步清理。主检查完成后，编辑器还能通过 `lateSchedule()` 继续按需计算。详见[任务、等待和取消](scheduling.md)。
 
 标准库的特殊之处：`thlua/global/*.thlua` 通常返回一段声明文本，检查器再把文本交给 `CodeEnv`。用户工程的 `throot.thlua` 则通过提示中的 `setPath(...)` 配置依赖搜索路径，并以 `require` 指定检查入口；不要把仓库自己的 `throot.thlua` 当成通用工程模板。
 
@@ -102,16 +104,16 @@ LPeg 解析规则位于 `thlua/code/ParseEnv.lua`。解析过程同时构造 AST
 
 `luv`、`path`、`chrono`、`rapidjson` 这些 require 名称仍然出现在源码中，但 Rust 宿主提供的是兼容接口，而非原来的 C/C++ 库。只保证当前工程所需接口，不能假定支持完整 libuv 或 lpath API。
 
-特别注意：Rust 入口替换了 `thlua.server.json` 与 `thlua.server.stdio` 的实现。原文件里的 RapidJSON 转换和 luv 管道逻辑不是当前可执行文件的实际传输路径。发布配置中的 `panic = "unwind"` 也是已验证的约束，参见 `rust/README.md`。
+Rust 入口预加载 `thlua.server.json` 与 `thlua.server.stdio`。后者在源码中只保留输出接口供自检。发布配置中的 `panic = "unwind"` 也是已验证的约束，参见 `rust/README.md`。
 
 ## 6. LSP 的实际入口
 
 当前调用链是 `rust/main.rs` → `rust/lsp.rs::serve` → `rust/lsp.lua` → `LangServer` 的方法处理表 → `ApiProvider`。
 
-Rust 负责 Content-Length 帧、JSON-RPC 分发和 shutdown/exit 生命周期。独立输入线程将消息放入有界通道，Lua 业务和调度回调在同一工作线程运行。它不使用旧 `boot.runServer` → `LangServer:mainLoop` 的传输循环。
+Rust 负责 Content-Length 帧、JSON-RPC 分发和 shutdown/exit 生命周期。独立输入线程将消息放入有界通道，Lua 业务和调度回调在同一工作线程运行。旧 Lua 管道读取与分派循环已移除。`bin/thls` 转发给 Rust 可执行文件。
 
 - `server/FileState.thlua` 管理文档内容、版本和解析状态。
-- `server/ApiProvider.thlua` 处理文档通知、重新检查、发布诊断及 hover、补全、定义查询；重新检查时会取消旧的忙碌 runtime。
+- `server/ApiProvider.thlua` 在重检前解除旧运行时的发布权限，再取消它。检查结束时再次核对运行时身份，忙碌期间保留上次可用的查询环境。`shutdown` 在 Rust 应答前调用 `LangServer:onShutdown`，取消忙碌检查并处理已排队的 Future 通知。
 - 未传 `--global` 时，`rust/lsp.lua` 使用内嵌标准声明及 `thlua://global/` URI；传入时使用磁盘声明。仓库 VS Code 扩展默认传入 `server/global/`，方便跳转打开文件。
 - LSP stdout 仅允许协议消息。程序使用 Rust 通道与协作队列，没有引入 Tokio；编辑后重新检查的取消逻辑也不等同于完整支持所有 LSP 请求取消。
 
