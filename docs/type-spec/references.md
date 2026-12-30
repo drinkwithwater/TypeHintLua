@@ -16,6 +16,11 @@
 | 06 | `typeAliases/circularTypeAliasForUnionWithInterface.ts` | 递归别名通过什么位置引用自身 | REC-01、02 对照可延后的字段和必须立即展开的联合，另测混合环 |
 | 06 | `typeRelationships/recursiveTypes/recursiveTypeReferences1.ts` | 一至多层包装后能否双向赋值 | REC-03 用只读链改变环长，再只改第二层载荷。REC-05 单测写权限 |
 | 06 | [recursiveTypeComparison.ts](https://github.com/microsoft/TypeScript/blob/v4.9.5/tests/cases/compiler/recursiveTypeComparison.ts)、[deeplyNestedCheck.ts](https://github.com/microsoft/TypeScript/blob/v4.9.5/tests/cases/compiler/deeplyNestedCheck.ts) | 重复分支的比较成本和深处才暴露的字段错误 | GRAPH-06 用有限共享图和第 20 层的冲突对照，不移用泛型展开策略或时间阈值 |
+| 07 | [callWithWrongNumberOfTypeArguments.ts](https://github.com/microsoft/TypeScript/blob/v4.9.5/tests/cases/compiler/callWithWrongNumberOfTypeArguments.ts) | 类型实参多给或少给时在哪里拒绝 | GEN-03 固定值实参，只修改类型实参数量。另测显式语法、遗漏和变长前缀 |
+| 07 | `namedTypes/genericInstantiationEquivalentToObjectLiteral.ts` | 实例与直接写出的记录是否彼此满足 | GEN-05、INST-05 同时查两向，区分可读和可写，不假定模板都按结构计算 |
+| 07 | `typeParameters/typeParameterLists/innerTypeParameterShadowingOuterOne.ts` | 内外层同名引用指向谁 | GEN-02 通过 Lua 词法作用域保留外层绑定，另测同步换序 |
+| 07 | `typeRelationships/recursiveTypes/objectTypeWithRecursiveWrappedProperty.ts` | 实参进入递归字段后如何比较 | GEN-07 在有限图中跟踪每层实际载荷和参数方向。类型包装和异步组件分别记录 |
+| 07 | `typeRelationships/recursiveTypes/infiniteExpansionThroughInstantiation.ts` | 实例反复展开时如何区分增长和重入 | INST-07 对照相同请求、环长变化、包装变化与结构增长，只观察有界前缀，不移用上游深度阈值 |
 | 跨章 | 本语言特有 | 两种空间、提示擦除、多返回值关联、显式泛型实参 | 同时检查诊断、生成 Lua 与必要的运行行为 |
 
 ## 阅读与复核

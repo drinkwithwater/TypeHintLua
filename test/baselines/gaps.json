@@ -274,5 +274,121 @@
   "conformance/basic/numeric_inequality": {
     "reason": "整数 1 和浮点 1.0 在 Lua 中相等，检查器却接受 False。",
     "observed": []
+  },
+  "conformance/generics/view_remove": {
+    "reason": "只读模板实例的可空字段可以缺失，但不能经只读视图删除。实际删除成功且漏报。",
+    "observed": []
+  },
+  "conformance/generics/view_replace": {
+    "reason": "被替换的是只读实例的直接字段。子对象的写权限不授权替换它，当前漏报。",
+    "observed": []
+  },
+  "conformance/generics/view_cast": {
+    "reason": "模板产生的只读视图未经证明经 @> 取得写权限，实际数值写入改变了原整数实例。",
+    "observed": []
+  },
+  "conformance/generics/result_merge": {
+    "reason": "T 替换为 Integer 后两个分支首项相同、长度不同。检查器在签名构造时拒绝。",
+    "observed": [
+      {
+        "column": 19,
+        "file": "main.thlua",
+        "line": 1,
+        "message": "return tuples' first type must be independent",
+        "severity": 1
+      }
+    ]
+  },
+  "conformance/generics/result_missing": {
+    "reason": "实例化后固定的第二项即使接受 nil 也不能省略。实际只返回一项，当前漏报。",
+    "observed": []
+  },
+  "conformance/generics/result_split": {
+    "reason": "替换后载荷相同，两个标签能共同覆盖 Boolean。签名比较仍然误拒。",
+    "observed": [
+      {
+        "column": 8,
+        "file": "main.thlua",
+        "line": 2,
+        "message": "type not match",
+        "severity": 1
+      }
+    ]
+  },
+  "conformance/generics/call_omitted": {
+    "reason": "普通函数的直接形参出现 T 时，检查器接受省略类型实参的调用。目标要求用户显式给出 T。",
+    "observed": []
+  },
+  "conformance/generics/call_context_only": {
+    "reason": "仅在结果中出现的 T 未显式绑定。检查器在类型形参定义处报告未定型，没有在调用处报告缺少显式实参。",
+    "observed": [
+      {
+        "line": 1,
+        "column": 23,
+        "message": "type not setted",
+        "severity": 1,
+        "file": "main.thlua"
+      }
+    ]
+  },
+  "conformance/generics/method_omitted": {
+    "reason": "冒号调用补入接收者后仍有一个用户类型形参。当前省略它没有诊断。",
+    "observed": []
+  },
+  "conformance/generics/universal_alias_omit": {
+    "reason": "别名调用仍需显式应用。直接值参数可以确定 T 时检查器接受了省略。",
+    "observed": []
+  },
+  "conformance/generics/use_nested_omit": {
+    "reason": "嵌套记录的值参数没有显式指定 T。实际在定义处报告类型未定，漏掉了调用处的缺参。",
+    "observed": [
+      {
+        "column": 21,
+        "file": "main.thlua",
+        "line": 2,
+        "message": "type not setted",
+        "severity": 1
+      }
+    ]
+  },
+  "conformance/generics/use_callback_omit": {
+    "reason": "缺少回调涉及的显式类型实参时，当前在定义处报告类型未定。",
+    "observed": [
+      {
+        "column": 21,
+        "file": "main.thlua",
+        "line": 1,
+        "message": "type not setted",
+        "severity": 1
+      }
+    ]
+  },
+  "conformance/generics/use_repeat_omit": {
+    "reason": "省略同一 T 的两个冲突值实参导致检查器报告 AutoHolder 内部重复设置错误，未在调用处拒绝缺参。",
+    "observed": [
+      {
+        "column": 1,
+        "file": "@embedded/thlua/space/AutoHolder.thlua",
+        "line": 43,
+        "message": "embedded/thlua/space/AutoHolder.thlua:43: async type has setted",
+        "severity": 1
+      }
+    ]
+  },
+  "conformance/generics/use_empty": {
+    "reason": "既无值实参又无结果提示时，在泛型定义处报告类型未定，漏掉对调用位置的诊断。",
+    "observed": [
+      {
+        "column": 23,
+        "file": "main.thlua",
+        "line": 1,
+        "message": "type not setted",
+        "severity": 1
+      }
+    ]
+  },
+  "conformance/generics/use_method_omit": {
+    "reason": "方法取为函数后省去接收者类型与用户类型实参，实际检查零诊断。",
+    "observed": []
   }
 }

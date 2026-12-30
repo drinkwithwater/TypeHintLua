@@ -5,7 +5,7 @@
 | 章节 | 需要先确定什么 | 当前依据 | 对普通递归的影响 |
 | --- | --- | --- | --- |
 | 06 递归与未就绪类型 | 未就绪和等待失败不能推出关系为假，临时命中不进入最终缓存 | [状态转换](09-resolution.md)和[异常重试](../recursive/04-state.md) | 接受有结构约束的回路。失败后的等待仍有差异 |
-| 07 泛型与显式实例化 | 区分模板、调用、实参顺序和替换环境 | 已有规则足够，递归模板留至该章 | 不阻塞普通递归记录 |
+| 07 泛型与显式实例化 | 区分模板、调用、实参顺序和替换环境 | [第 07 章](../07-generics.md)与[实例图](../generics/04-recursion.md) | 稳定有限图沿用第 06 章义务，持续增长另议 |
 | 08 控制流收窄 | 区分同一次调用的返回关联、已保存的值和后来重读的字段 | 已有规则足够，副作用后的事实传播留至该章 | 不阻塞稳定描述的结构比较 |
 | 09 自动推导 | 区分待推导、已有签名和函数体检查完成 | 需先修订基础规范，已补[依赖与重试](09-resolution.md)。推导顺序留至该章 | 涉及未定型参数的递归推导需另行处理 |
 | 10 类型计算环境 | 名称要在所属环境解析，局部编号不能跨管理器比较 | 已有规则足够，跨编辑复用留至该章 | 不阻塞同一环境内的递归关系 |
@@ -24,7 +24,7 @@
 
 **支持与反例**　[泛型恒等函数](../../../test/cases/hints/generic_identity.thlua) 显式重复传 Integer，换用 String 后结果也随之改变。[绑定 Integer 后传字符串](../../../test/cases/regression/extensions/generic_argument_reject.thlua)报类型不匹配。[交换模板实参](../../../test/cases/hints/template_pair.thlua)会交换记录字段类型，[交换泛型实参](../../../test/cases/hints/generic_multiple_parameters.thlua)影响调用和返回位置。调用继续显式填写 `@<...>`。
 
-**临时对照**　以下两个模板的形参都叫 T，实参也相同。再次使用 A 可以初始化 b，换成 B 后第 5 行报告类型不匹配。擦除后 a、b、c 仍为同一张表。
+**[GEN-02 的对照程序](../../../test/cases/conformance/generics/binding_distinct.thlua)**　以下两个模板的形参都叫 T，实参也相同。再次使用 A 可以初始化 b，换成 B 后第 5 行报告类型不匹配。擦除后 a、b、c 仍为同一张表。
 
 ```lua
 (@let.A = Template(function(T) return Struct {value=T} end))
@@ -37,13 +37,13 @@ print(a == b, b == c)
 
 **复用条件**　[TemplateCom](../../../thlua/space/TemplateCom.thlua) 按模板保存异步结果，[SealPolyFunction](../../../thlua/type/func/SealPolyFunction.thlua) 按函数保存实例。[TupleBuilder](../../../thlua/tuple/TupleBuilder.thlua) 按位置组合局部编号，前者可取未解析实参，后者使用解析后的类型。区分模板所属环境、实参顺序及解析阶段。两次结果满足相同字段要求不能证明返回了同一对象。
 
-**留至该章**　同一模板若捕获可变提示值，两次以相同参数调用，中间改变捕获值，旧结果能否复用取决于模板求值约束。现有对照没有改变捕获值，也未验证递归模板的缓存或终止。
+**复用边界**　[捕获实验](../generics/05-state.md)中，第一次发布后将捕获从 Integer 改为 String，同键重查仍读到 Integer，换实参或新建模板则得到 String。这项观测不规定跨版本失效。[递归实例](../generics/04-recursion.md)只在已证明有限、稳定的图内复用原判据。 [第 07 章专项审查](../generics/review.md)给出了捕获读取点、实例检查时机、非根回边与失败传播的分项证据。
 
 [第 06 章专项审查](../recursive/review.md)给出显式实例可沿用的前提。实例化后要按实际参数和结果重新核对有向义务，按全部可写路径核对权限，按实际依赖处理等待和失败。稳定的有限实例可对照这些要求。参数不断增长、捕获值变化或依赖身份改变的实例需要另证。
 
 ## 08　分支事实属于哪一次取值
 
-**支持与反例**　[FN-05 的同次返回](../../../test/cases/conformance/functions/correlation.thlua)及 [CTX-02](../../../test/properties/contexts.py) 允许用标志判断同次调用的第二项。临时对照保留该例的 `lookup`，改用 `const ok = lookup(true)` 与 `const _, result = lookup(false)`。在 `if ok then` 中把 result 赋给 Integer 会报错，擦除后打印的是 `missing`。第一次调用的事实不能证明第二次的载荷类型。
+**支持与反例**　[FN-05 的同次返回](../../../test/cases/conformance/functions/correlation.thlua)及 [CTX-02](../../../test/properties/contexts.py) 允许用标志判断同次调用的第二项。临时对照保留该例的 `lookup`，改用 `const ok = lookup(true)` 与 `const _, result = lookup(false)`。在 `if ok then` 中把 result 赋给 Integer 会报错，擦除后打印的是 `missing`。第一次调用的事实不能证明第二次的载荷类型。 [泛型交接实验](../generics/review.md)复查相同显式实例的两次调用。
 
 **别名对照**　下例只对保存的数值做一次判断。删除字段后，copy 仍可赋给 Integer，current 的初始化收到类型不匹配，擦除后输出 1 和 `nil`。
 

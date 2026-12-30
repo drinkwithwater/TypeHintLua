@@ -131,6 +131,12 @@ def report(result, strict, pattern):
                          f"{row.get('planned', '?')} | {replay} |")
         lines.append("")
         for row in checked:
+            if "implementationChecks" in row:
+                lines.append(f"{row['property']} 含 {len(row['implementationChecks'])} 项实现回归，"
+                             f"其中 {len(row['implementationDrift'])} 项变化。"
+                             f"另有 {len(row['semanticFailures'])} 项语义不符。")
+            if row.get("traceMatches") is False:
+                lines.append(f"{row['property']} 的观察轨迹与原记录不同，断言复现情况单独报告。")
             if "evidence" in row:
                 evidence = row["evidence"]
                 size = evidence.get("samples", evidence.get("vectors"))
@@ -141,6 +147,11 @@ def report(result, strict, pattern):
                 if "renamings" in evidence:
                     lines.append(f"其中 {evidence['renamings']} 对图沿路径的载荷相同。"
                                  f"模型有 {evidence['failedDirections']} 个不成立的包含方向。")
+                if "distinguishable" in evidence:
+                    lines.append(f"只反转实参后，{evidence['distinguishable']} 个样本的结果应改变。"
+                                 f"有 {evidence['repeated']} 个样本重复引用同一位置。")
+                if "intersections" in evidence:
+                    lines.append(f"其中 {evidence['intersections']} 个有序对另有交叠和交集依据。")
                 if "retryQueries" in evidence:
                     lines.append(f"固定队列共安排 {evidence['retryQueries']} 次同一对象对的重试，"
                                  "原请求、其他等待者和共享依赖的查询另行核对。")

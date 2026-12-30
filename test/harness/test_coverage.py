@@ -12,6 +12,7 @@ CHAPTERS = {
     "04-objects": "OBJ",
     "05-functions": "FN",
     "06-recursive": "REC",
+    "07-generics": "GEN",
 }
 
 

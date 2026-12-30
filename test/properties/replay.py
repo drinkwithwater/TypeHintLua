@@ -26,10 +26,10 @@ def save(record, folder=DIRECTORY):
 
 def load_record(path, registry):
     record = read_json(Path(path))
-    if (not isinstance(record, dict) or type(record.get("version")) is not int or record["version"] != 1
+    if (not isinstance(record, dict) or type(record.get("version")) is not int or record["version"] not in (1, 2)
             or not isinstance(record.get("property"), str) or record["property"] not in registry
             or not isinstance(record.get("instance"), dict) or not record["instance"]):
-        raise ValueError("expected a version 1 property replay with a registered ID and concrete input")
+        raise ValueError("expected a version 1 or 2 property replay with a registered ID and concrete input")
     canonical(record)
     code = record["property"]
     if "parent" in record or "assertion" in record:
@@ -38,6 +38,8 @@ def load_record(path, registry):
                 or not isinstance(record.get("assertion"), str) or not record["assertion"].strip()):
             raise ValueError("invalid counterexample parent or assertion")
     generation = record.get("generation")
+    if code in {"INST-10", "INST-17"} and generation is None:
+        raise ValueError("missing instance generator metadata")
     if generation is not None:
         if (not isinstance(generation, dict)
                 or generation.keys() != {"version", "count", "seed", "width", "depth"}
@@ -45,6 +47,16 @@ def load_record(path, registry):
                 or generation["version"] != 1 or not 1 <= generation["count"] <= 120
                 or not 1 <= generation["width"] <= 4 or not 1 <= generation["depth"] <= 4):
             raise ValueError("invalid generator metadata")
+    # Version 2 always includes a checked, descriptive trace. Version 1
+    # records from before the review have no such evidence.
+    if record["version"] == 2:
+        from .suite import adapter_for
+        adapter = adapter_for(code)
+        if (not hasattr(adapter, "validate_trace") or not isinstance(record.get("result"), dict)
+                or not isinstance(record["result"].get("trace"), dict)):
+            raise ValueError("missing or unsupported instance trace")
+        adapter.validate(code, record["instance"])
+        adapter.validate_trace(record["instance"], record["result"]["trace"])
     if "result" in record:
         result = record["result"]
         if not isinstance(result, dict):
@@ -53,14 +65,17 @@ def load_record(path, registry):
             if not isinstance(result["error"], str):
                 raise ValueError("invalid recorded error")
         else:
-            if (set(result) - {"checks", "planned", "failures", "blocked"}
+            allowed = {"checks", "planned", "failures", "blocked"}
+            if record["version"] == 2:
+                allowed.add("trace")
+            if (set(result) - allowed
                     or type(result.get("checks")) is not int or type(result.get("planned")) is not int
                     or not 0 < result["checks"] <= result["planned"]):
                 raise ValueError("invalid recorded comparison counts")
             validate_failures(result.get("failures"))
             blocked = result["checks"] < result["planned"]
             if (blocked != ("blocked" in result) or blocked and (
-                    code not in {"FIN-01", "TUP-01", "TUP-02", "TUP-03", "TUP-04", "TUP-06"}
+                    code not in {"FIN-01", "TUP-01", "TUP-02", "TUP-03", "TUP-04", "TUP-06", "INST-06"}
                     or not result["failures"]
                     or not isinstance(result["blocked"], str) or not result["blocked"].strip())):
                 raise ValueError("inconsistent recorded comparison counts")
@@ -70,12 +85,21 @@ def load_record(path, registry):
                 if (tuples.expected_count(record["instance"]) != result["planned"]
                         or not tuples.can_block(record["instance"], result["checks"], result["failures"])):
                     raise ValueError("unjustified missing tuple observations")
-            if code.startswith("GRAPH-"):
+            if code.startswith(("GRAPH-", "INST-")):
                 from .suite import adapter_for
                 adapter = adapter_for(code)
+                # Only these two traced groups ever produced v1 comparisons.
+                if (record["version"] == 1 and hasattr(adapter, "validate_trace")
+                        and code not in {"INST-08", "INST-09"}):
+                    raise ValueError(f"{code}: recorded comparisons require a version 2 trace")
                 adapter.validate(code, record["instance"])
                 if adapter.expected_count(record["instance"]) != result["planned"]:
-                    raise ValueError("recorded count does not match the graph queries")
+                    kind = "graph" if code.startswith("GRAPH-") else "instance"
+                    raise ValueError(f"recorded count does not match the {kind} queries")
+                if code == "INST-06" and (
+                        not adapter.valid_count(record["instance"], result["checks"], result["failures"])
+                        or blocked and result["blocked"] != "Tuple construction failed. Dependent queries were not run."):
+                    raise ValueError("unjustified missing instance observations")
             check_failure_count(code, result["checks"], result["failures"])
     # Only the property ID and data drive the replay. Never load a command,
     # module, binary, expected failure or allowance from the record.
@@ -102,20 +126,36 @@ def check_failure_count(code, count, failures):
         raise ValueError(f"{code}: more failed comparisons than executed checks")
 
 
+def comparisons(result):
+    """Trace values describe a run. They cannot authorize or erase a failure."""
+    return {key: value for key, value in result.items() if key != "trace"}
+
+
 def observe(code, adapter, instance):
     adapter.validate(code, instance)
-    count, failures = adapter.evaluate(instance)
+    observation = adapter.evaluate(instance)
+    if hasattr(adapter, "validate_trace"):
+        count, failures, trace = observation
+        if not isinstance(trace, dict):
+            raise ValueError("missing instance trace")
+        adapter.validate_trace(instance, trace)
+    else:
+        count, failures = observation
     validate_failures(failures)
     planned = adapter.expected_count(instance)
+    if code == "INST-06" and not adapter.valid_count(instance, count, failures):
+        raise ValueError("inconsistent instance query count")
     if (type(count) is not int or type(planned) is not int or not 0 < count <= planned
             or count < planned and not (hasattr(adapter, "can_block")
                                         and adapter.can_block(instance, count, failures))):
         raise ValueError(f"{code}: executed {count!r} checks, expected {planned!r}")
     check_failure_count(code, count, failures)
     result = {"checks": count, "planned": planned, "failures": failures}
+    if hasattr(adapter, "validate_trace"):
+        result["trace"] = trace
     if count < planned:
         result["blocked"] = ("Tuple construction failed. Dependent queries were not run."
-                             if code.startswith("TUP-") else
+                             if code.startswith("TUP-") or code == "INST-06" else
                              "Dependent laws cannot be evaluated after a failed premise.")
     return result
 
@@ -137,7 +177,10 @@ def reduction_units(code, failures):
     for failure in failures:
         key = failure["id"]
         if code in {"TUP-03", "TUP-04", "TUP-06", "GRAPH-03", "GRAPH-04", "GRAPH-06", "GRAPH-07",
-                    "GRAPH-08", "GRAPH-09", "GRAPH-10", "GRAPH-11", "GRAPH-12"}:
+                    "GRAPH-08", "GRAPH-09", "GRAPH-10", "GRAPH-11", "GRAPH-12",
+                    "INST-02", "INST-04", "INST-05", "INST-06", "INST-07", "INST-08",
+                    "INST-09", "INST-10", "INST-11", "INST-12", "INST-13", "INST-14",
+                    "INST-15", "INST-16", "INST-17"}:
             # A warm-only failure must not shrink to a failure in both runs.
             key = key.split("/", 1)[0]
         units.setdefault(key, []).append(signature(code, failure))
@@ -149,7 +192,7 @@ def shrink(code, adapter, instance, original, budget):
     if budget <= 0 or not original["failures"]:
         raise ValueError("shrinking requires a failure and a positive budget")
     repeated = observe(code, adapter, instance)
-    if canonical(repeated) != canonical(original):
+    if canonical(comparisons(repeated)) != canonical(comparisons(original)):
         raise ValueError("original failure did not reproduce in a fresh run")
     cache = {canonical(instance): original}
     results = []
@@ -183,8 +226,10 @@ def shrink(code, adapter, instance, original, budget):
                 break
         if attempts >= budget:
             reason = "budget-exhausted"
-        if current != instance and canonical(observe(code, adapter, current)) != canonical(observed):
-            raise ValueError(f"reduced failure {assertion} did not reproduce in a fresh run")
+        if current != instance:
+            fresh = observe(code, adapter, current)
+            if canonical(comparisons(fresh)) != canonical(comparisons(observed)):
+                raise ValueError(f"reduced failure {assertion} did not reproduce in a fresh run")
         results.append({"assertion": assertion, "attempts": attempts - start, "stop": reason,
                         "instance": current, "result": observed})
     return {"attempts": attempts, "reductions": results,

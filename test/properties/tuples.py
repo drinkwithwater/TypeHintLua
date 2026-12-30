@@ -189,6 +189,21 @@ def same_shape(expected, actual):
 
 
 def evaluate(data):
+    if data["plan"] == "adjust":
+        failures = []
+        values = data["values"]
+        for seq, observed in zip(values, runtime(values), strict=True):
+            expected = adjust(seq)
+            if expected != observed:
+                failures.append({"id": label(seq) + "/adjust", "expected": expected, "actual": observed})
+        return len(values), failures
+
+    request = probe(data)
+    return compare_signatures(request, run_lua("tuples.lua", request))
+
+
+def compare_signatures(request, sessions):
+    """Compare real observations with the independent, fully substituted products."""
     failures = []
     count = 0
 
@@ -198,13 +213,6 @@ def evaluate(data):
         if expected != actual:
             failures.append({"id": name, "expected": expected, "actual": actual})
 
-    if data["plan"] == "adjust":
-        for seq, observed in zip(data["values"], runtime(data["values"]), strict=True):
-            check(label(seq) + "/adjust", adjust(seq), observed)
-        return count, failures
-
-    request = probe(data)
-    sessions = run_lua("tuples.lua", request)
     ids = {s["id"] for s in request["samples"]}
     if not isinstance(sessions, list):
         raise ValueError("missing tuple sessions")

@@ -8,17 +8,26 @@ from harness.catalog import ROOT, read_json
 from harness.language import must_fail
 from . import contexts, finite, graphs, sources, structures, tuples
 from . import graph_combined, graph_generated, graph_permissions, graph_recovery, graph_signatures
+from . import inst_calls, inst_recursive, inst_relations, inst_state, inst_templates, inst_tuples
+from . import inst_cycles, inst_recovery, inst_reuse, inst_universal
 from .host import HERE, binary
-from .replay import canonical, load_record, observe, save, shrink, validate_failures
+from .replay import canonical, comparisons, load_record, observe, save, shrink, validate_failures
 
 ADAPTERS = {"FIN": finite, "STR": structures, "CTX": contexts, "SRC": sources,
             "TUP": tuples, "GRAPH": graphs, "GRAPH-08": graph_signatures,
             "GRAPH-09": graph_permissions, "GRAPH-10": graph_recovery,
-            "GRAPH-11": graph_combined, "GRAPH-12": graph_generated}
-GENERATED = {"FIN-03", "STR-03", "TUP-06", "GRAPH-07", "GRAPH-12"}
+            "GRAPH-11": graph_combined, "GRAPH-12": graph_generated,
+            "INST-01": inst_templates, "INST-02": inst_templates,
+            "INST-03": inst_calls, "INST-04": inst_calls,
+            "INST-05": inst_relations, "INST-06": inst_tuples, "INST-07": inst_recursive,
+            "INST-08": inst_state, "INST-09": inst_state, "INST-10": inst_templates,
+            "INST-11": inst_reuse, "INST-12": inst_reuse, "INST-13": inst_universal,
+            "INST-14": inst_universal, "INST-15": inst_cycles, "INST-16": inst_recovery,
+            "INST-17": inst_cycles}
+GENERATED = {"FIN-03", "STR-03", "TUP-06", "GRAPH-07", "GRAPH-12", "INST-10", "INST-17"}
 OPERATIONS = {"Identity", "Equivalent", "Subtype", "Assignable", "Union",
               "Intersection", "Overlap", "Narrow", "TupleEquivalent", "TupleSubtype",
-              "TupleUnion", "TupleIntersection", "TupleOverlap"}
+              "TupleUnion", "TupleIntersection", "TupleOverlap", "Instantiate"}
 VERSION = 1
 DEFERRED = (
     "具名记录和受限签名之外的一般递归、泛型实例增长与跨环境失效",
@@ -35,8 +44,8 @@ def adapter_for(code):
 def registry():
     catalog = read_json(HERE / "catalog.json")
     gaps = read_json(HERE / "gaps.json")
-    fixed = {k: v for key, module in ADAPTERS.items() if key not in GENERATED
-             for k, v in module.fixed().items()}
+    modules = dict.fromkeys(module for key, module in ADAPTERS.items() if key not in GENERATED)
+    fixed = {k: v for module in modules for k, v in module.fixed().items()}
     if set(catalog) != set(fixed) | GENERATED or not set(gaps) <= set(fixed):
         raise ValueError("property registry does not match fixed and generated inputs")
     for code, item in catalog.items():
@@ -68,7 +77,8 @@ def binary_digest(path):
 
 
 def report_record(code, instance, generation, result, replay=None):
-    record = {"version": VERSION, "property": code, "instance": instance, "generation": generation,
+    record = {"version": 2 if "trace" in result else VERSION,
+              "property": code, "instance": instance, "generation": generation,
               "binary_sha256": binary_digest(binary()), "result": result}
     if replay and "parent" in replay:
         # A reduced batch remains a child even after a successful replay.
@@ -126,11 +136,19 @@ class PropertyCase(unittest.TestCase):
         path = save(record)
         row.update(result, replay=path.relative_to(ROOT).as_posix(), generation=self.generation)
         failures = result["failures"]
+        if hasattr(adapter, "implementation_checks"):
+            pinned = adapter.implementation_checks(instance)
+            row["implementationChecks"] = sorted(pinned)
+            row["implementationDrift"] = [f["id"] for f in failures if f["id"] in pinned]
+            row["semanticFailures"] = [f["id"] for f in failures if f["id"] not in pinned]
         status = classify(instance, failures, self.known)
         if self.known and status in {"KNOWN_GAP", "RESOLVED"}:
             row["reason"] = self.known["reason"]
         if self.replay is not None and "result" in self.replay:
-            row["reproduced"] = canonical(self.replay["result"]) == canonical(result)
+            previous = self.replay["result"]
+            row["reproduced"] = canonical(comparisons(previous)) == canonical(comparisons(result))
+            if "trace" in previous:
+                row["traceMatches"] = canonical(previous["trace"]) == canonical(result.get("trace"))
             if not row["reproduced"]:
                 if status != "RESOLVED":
                     status = "REGRESSION"
@@ -200,7 +218,7 @@ def check_batch(code, instance, generation, reduced):
                 check_size(child, depth + 1)
 
     for s in samples:
-        if code in ("GRAPH-07", "GRAPH-12"):
+        if code in ("GRAPH-07", "GRAPH-12", "INST-10", "INST-17"):
             adapter_for(code).check_bounds(s, generation["depth"], generation["width"])
             continue
         if code == "TUP-06":

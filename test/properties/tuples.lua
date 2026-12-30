@@ -12,28 +12,41 @@ local function atom(m, name)
 	return assert(m.type[name])
 end
 
-local function slot(m, spec)
+local function slot(m, spec, bound)
+	if spec == "$" then return assert(bound) end
 	if type(spec) == "string" then return atom(m, spec) end
 	local atoms = {}
-	for i, name in ipairs(spec) do atoms[i] = atom(m, name) end
+	for i, name in ipairs(spec) do atoms[i] = slot(m, name, bound) end
 	return m:checkedUnion(table.unpack(atoms))
 end
 
-local function build(m, schedule, branches, params)
+local function signature(m, branches, params, bound)
 	local args = {}
-	for i, item in ipairs(params or {}) do args[i] = slot(m, item) end
+	for i, item in ipairs(params or {}) do args[i] = slot(m, item, bound) end
 	local fn = m:checkedFn(table.unpack(args))
 	for _, branch in ipairs(branches) do
 		local items = {}
-		for i, item in ipairs(branch.items) do items[i] = slot(m, item) end
+		for i, item in ipairs(branch.items) do items[i] = slot(m, item, bound) end
 		if branch.tail then
-			items[#items + 1] = slot(m, branch.tail)
+			items[#items + 1] = slot(m, branch.tail, bound)
 			fn:RetDots(table.unpack(items))
 		else
 			fn:Ret(table.unpack(items))
 		end
 	end
+	return fn
+end
+
+local function build(m, node, schedule, branches, params, argument)
+	local fn
+	if argument then
+		local poly = m:buildPfn(node, function(t) return signature(m, branches, params, t) end)
+		fn = poly:noCtxCastPoly(node, m:getSpaceManager():spacePack(node, atom(m, argument)))
+	else
+		fn = signature(m, branches, params)
+	end
 	local par, ret = fn:buildParRet()
+	if argument then assert(rawequal(ret:getErrType(), m.type.String), "changed error contract") end
 	-- First-key validation runs in a separate hint task *after* publishing
 	-- the branch map. Drain this constructor before starting the other side.
 	-- An invalid partial map must never be used to answer a relation query.
@@ -85,10 +98,10 @@ local function describe(m, sig)
 	return {branches = branches, params = items(m, sig.params)}
 end
 
-local function observe(m, schedule, plan, sample)
+local function observe(m, node, schedule, plan, sample)
 	local pair = {}
 	for _, side in ipairs(plan.create) do
-		pair[side] = build(m, schedule, sample[side], sample[side .. "Params"])
+		pair[side] = build(m, node, schedule, sample[side], sample[side .. "Params"], sample[side .. "Arg"])
 	end
 	local l, r = pair.left, pair.right
 	local row = {left = describe(m, l), right = describe(m, r)}
@@ -110,10 +123,10 @@ end
 
 local result = json.array({})
 for i, plan in ipairs(input.sessions) do
-	H.withTypes(function(m, _, runtime)
+	H.withTypes(function(m, node, runtime)
 		local row = {}
 		for _, sample in ipairs(input.samples) do
-			row[sample.id] = observe(m, runtime:getScheduleManager(), plan, sample)
+			row[sample.id] = observe(m, node, runtime:getScheduleManager(), plan, sample)
 		end
 		result[i] = row
 	end)

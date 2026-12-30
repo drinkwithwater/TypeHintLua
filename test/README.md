@@ -16,6 +16,8 @@ python test.py --no-build --filter types_optional
 python test.py --no-build --spec-strict --filter OBJ-02
 python test.py --no-build --filter REC-
 python test.py --no-build --properties --filter GRAPH-
+python test.py --no-build --filter GEN-
+python test.py --no-build --properties --filter INST-
 python test.py --binary target/release/thlua.exe --filter G20
 python goal/run.py --strict
 python test/rust_cli.py
@@ -47,25 +49,27 @@ python test/rust_cli.py
 
 | 位置 | 数量 | 职责 |
 | --- | ---: | --- |
-| [cases/conformance](cases/conformance/) | 162 | 六章规范的正反例、边界及多种构造顺序 |
+| [cases/conformance](cases/conformance/) | 264 | 七章规范的正反例、边界及多种构造顺序 |
 | [cases/regression](cases/regression/) | 49 | 34 个旧综合场景、12 个扩展场景和 3 个从档案提取的场景 |
 | [cases/syntax](cases/syntax/)、[cases/invalid](cases/invalid/) | 35、31 | Lua 语法、控制流、编码边界、提示语法和非法输入 |
 | [cases/hints](cases/hints/) | 14 | 两种空间、提示擦除、模板、显式泛型与运行行为 |
 | [cases/projects](cases/projects/) | 7 | 多文件、声明解析、模块依赖、缺失与循环 |
-| [properties](properties/README.md) | 30 组与 91 项自测 | 八种类型运算、[元组运算](../docs/type-spec/tuples/README.md)、[递归类型](../docs/type-spec/recursive/README.md)、独立参考模型、确定性枚举、生成、回放和缩减 |
+| [properties](properties/README.md) | 47 组与 162 项自测 | 八种类型运算、[元组运算](../docs/type-spec/tuples/README.md)、[递归类型](../docs/type-spec/recursive/README.md)、[泛型](../docs/type-spec/generics/README.md)、独立参考模型、确定性枚举、生成、回放和缩减 |
 | [internal](internal/) | 21 | 真实类型管理器、集合与关系、调度和缓存契约 |
 | [integration](integration/) | 11 | CLI、宿主、历史入口、真实 stdio LSP 与可重复的编辑次序 |
 | [harness](harness/) | 19 | 测试器自测、规则追溯、旧阶段及文件边界 |
 | [rust/lsp.rs](../rust/lsp.rs) | 4 | Rust 协议帧解析，单独由 Cargo 运行 |
 | [archive](archive/) | 11 份材料 | 未登记的原始实验和历史记录，不自动执行 |
 
-[清单](cases/manifest.json)的 298 个语言输入展开为 298 个编译、237 个检查和 157 个运行步骤，共 692 项。加上性质、内部、集成和框架自测，统一入口共运行 864 项 Python 测试。[迁移对照](MIGRATION.md)列出旧套件的去向。第三方测试和本地草稿不参与。
+[清单](cases/manifest.json)的 400 个语言输入展开为 400 个编译、339 个检查和 259 个运行步骤，共 998 项。加上性质、内部、集成和框架自测，统一入口共运行 1,258 项 Python 测试。[迁移对照](MIGRATION.md)列出旧套件的去向。第三方测试和本地草稿不参与。
 
 第 06 章有 51 个语言输入与 12 组递归性质。`python test.py --filter REC-` 运行 165 项。新增的签名回边、权限、失败恢复和组合实验见[专项审查](../docs/type-spec/recursive/review.md)。
 
+第 07 章有 102 个语言输入与 17 组泛型性质。`python test.py --filter GEN-` 运行 323 项，其中 15 个语言检查与 4 组性质有已知差异。`python test.py --properties --filter INST-` 单跑性质。见[规则与案例索引](../docs/type-spec/generics/README.md)。 [成员集合先于结果发布的实验](../docs/type-spec/generics/09-recovery.md)另用 `target/debug/thlua run test/properties/inst_publication.lua` 手动复核，输出两阶段的观察值，不计入上述组数。
+
 ## 添加或审阅一条测试
 
-1. 选择分类并写最小输入。在 `cases/manifest.json` 登记唯一的 `name`、`description`、相对 `test/` 的 `source`。多文件改用 `project` 和 `entry`，可另给 `run` 路径。每个阶段在独立临时目录运行，保持工程内部结构。新增泛型调用须显式写出 `@<...>`。
+1. 选择分类并写最小输入。在 `cases/manifest.json` 登记唯一的 `name`、`description`、相对 `test/` 的 `source`。多文件改用 `project` 和 `entry`，可另给 `run` 路径。每个阶段在独立临时目录运行，保持工程内部结构。新增合法泛型调用须显式写出 `@<...>`。特意省略用户类型实参的负例应标明目标诊断。
 2. 每个输入都编译。合法输出必须能被 Lua `loadfile` 加载。仅编译时写 `"compile": true`。需要核对擦除文本时，给出 `lua` 指向 [baselines](baselines/) 中的审阅文件。非法语法用 `syntaxError` 保存完整错误输出，必须退出 1 且未生成文件。
 3. 用 `stdout` 表示精确运行预期，空串表示无输出。分别执行原程序和经过 `loadfile` 加载的生成 Lua。编译通过无法证明类型检查通过。
 4. 用 `diagnostics` 表示类型检查目标，`[]` 表示零诊断。每项含 `file`、`line`、`column`、`severity` 和 `message`。按 CLI 返回的位置记录，不换算成 LSP 坐标。路径分隔符、临时目录、消息首尾空白和顺序会规范化。保留重复次数，禁止子串匹配。错误级别为 1 时检查器须退出 1，其余退出 0。旧标记 `--E/--W/--I/--H` 对应 1 至 4，`legacyMarkers` 用例还会核对行与级别。

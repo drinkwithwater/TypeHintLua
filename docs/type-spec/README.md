@@ -1,8 +1,8 @@
 # TypeHintLua 类型规范草案
 
-本轮定义普通值、类型关系、联合与交集、对象、函数和递归类型的目标行为。**先读目标规则，再对照实际诊断。** 例如 [OBJ-02](04-objects.md#obj-02-只读视图与可写字段) 规定接口视图只读。用例把越权写入登记为错误，检查器现在却返回空列表。两者分别保存在[正式清单](../../test/cases/manifest.json)和[差异记录](../../test/baselines/gaps.json)中。
+本轮定义普通值、类型关系、联合与交集、对象、函数、递归类型和泛型的目标行为。**先读目标规则，再对照实际诊断。** 例如 [OBJ-02](04-objects.md#obj-02-只读视图与可写字段) 规定接口视图只读。用例把越权写入登记为错误，检查器现在却返回空列表。两者分别保存在[正式清单](../../test/cases/manifest.json)和[差异记录](../../test/baselines/gaps.json)中。
 
-实现者可以从[八种类型运算](operations/00-foundations.md)和[元组运算](tuples/README.md)开始，查阅[就绪与等待](operations/09-resolution.md)、[性质与验证索引](operations/10-algebraic-laws.md)和[生成、回放与反例缩减](../../test/properties/README.md)。前六章用 162 个语言输入验证 25 条规则，另有 30 组跨章性质检查。[类型运算审查](operations/audit.md)、[元组审查](tuples/audit.md)与[递归类型专项审查](recursive/review.md)汇总证据、实现差异和后续章节依赖。
+实现者可以从[八种类型运算](operations/00-foundations.md)和[元组运算](tuples/README.md)开始，查阅[就绪与等待](operations/09-resolution.md)、[性质与验证索引](operations/10-algebraic-laws.md)和[生成、回放与反例缩减](../../test/properties/README.md)。前七章用 264 个语言输入验证 32 条规则，另有 47 组跨章性质检查。[类型运算审查](operations/audit.md)、[元组审查](tuples/audit.md)、[递归类型专项审查](recursive/review.md)与[泛型专项审查](generics/review.md)汇总证据、实现差异和后续章节依赖。
 
 | 章 | 问题 | 规则与语言用例 | 内部对照 | 当前差异用例 |
 | --- | --- | --- | --- | ---: |
@@ -12,12 +12,13 @@
 | [04 对象类型](04-objects.md) | 字段是否必填、可读、可写，两个约束能否共存 | OBJ-01 至 04 · [23 例](../../test/cases/conformance/objects/) | G11、G15、G17、G20 | 6 |
 | [05 函数类型](05-functions.md) | 调用、变型、参数包及多返回值如何匹配 | FN-01 至 05 · [51 例](../../test/cases/conformance/functions/) | G19、[TUP-01 至 06](tuples/README.md) | 14 |
 | [06 递归类型](06-recursive.md) | 引用何时可延后，循环表怎样满足约束，如何比较和安全重试 | REC-01 至 06 · [51 例](../../test/cases/conformance/recursive/) | G10、G11、G18、[GRAPH-01 至 12](recursive/README.md) | 11 |
+| [07 泛型](07-generics.md) | 模板如何产生字段，函数和方法如何绑定实参，哪些实例可以复用 | GEN-01 至 07 · [102 例](../../test/cases/conformance/generics/) | [INST-01 至 17](generics/README.md) | 15 |
 
 ## 怎样复核一条规则
 
-从章节的三级标题取得规则编号。`python test.py --list --filter OBJ-02` 列出相关步骤。`python test.py --filter OBJ-02` 验证精确的回归预期。追加 `--spec-strict` 则要求每个检查结果都符合规范。只查看语言输入可用 `--filter conformance/objects`。只看跨章性质可用 `--properties --filter Overlap`。整章可用 `--filter OBJ-`，其他章节分别用 `BASIC-`、`REL-`、`ALG-`、`FN-` 和 `REC-`。内部探针用 `--filter G20` 或独立入口运行。
+从章节的三级标题取得规则编号。`python test.py --list --filter OBJ-02` 列出相关步骤。`python test.py --filter OBJ-02` 验证精确的回归预期。追加 `--spec-strict` 则要求每个检查结果都符合规范。只查看语言输入可用 `--filter conformance/objects`。只看跨章性质可用 `--properties --filter Overlap`。整章可用 `--filter OBJ-`，其他章节分别用 `BASIC-`、`REL-`、`ALG-`、`FN-`、`REC-` 和 `GEN-`。内部探针用 `--filter G20` 或独立入口运行。
 
-[差异索引](differences.md)把 39 个语言差异用例按问题归类。各章的数量按输入统计，某些正反例展示同一原因。零差异只说明当前覆盖的输入符合规则。完整的运行和维护方法见[测试指南](../../test/README.md)。
+[差异索引](differences.md)把 54 个语言差异用例按问题归类。各章的数量按输入统计，某些正反例展示同一原因。零差异只说明当前覆盖的输入符合规则。完整的运行和维护方法见[测试指南](../../test/README.md)。
 
 ## 解释约定
 
@@ -27,4 +28,4 @@
 
 ## 后续次序
 
-[TypeScript 案例索引](references.md)说明哪些测试问题可以借用、哪些需要 Lua 特有的对照。[类型运算设计](../type-algebra.md)与[内部探针](../../goal/README.md)记录已有实现契约。后续建议依次补充 07 泛型与显式实例化、08 控制流收窄、09 自动推导、10 Hint Space 与类型计算环境。现有相关场景仍参加回归。本轮没有规定新的数据结构、增量失效算法或编辑器延迟指标。
+[TypeScript 案例索引](references.md)说明哪些测试问题可以借用、哪些需要 Lua 特有的对照。[类型运算设计](../type-algebra.md)与[内部探针](../../goal/README.md)记录已有实现契约。后续建议依次补充 08 控制流收窄、09 自动推导、10 Hint Space 与类型计算环境。现有相关场景仍参加回归。本轮没有规定新的数据结构、增量失效算法或编辑器延迟指标。
