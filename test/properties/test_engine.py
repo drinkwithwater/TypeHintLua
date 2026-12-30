@@ -22,12 +22,25 @@ class PropertyEngineTests(unittest.TestCase):
     def test_registration_tracks_docs_operations_and_existing_evidence(self):
         spec = ROOT / "docs/type-spec/operations/10-algebraic-laws.md"
         headings = re.findall(r"^### ([A-Z]+-\d\d) (.+)$", spec.read_text(encoding="utf-8"), re.MULTILINE)
+        space = ROOT / "docs/type-spec/hint-space"
+        headings += re.findall(r"^### (SPACE-\d\d) (.+)$",
+                               (space / "properties.md").read_text(encoding="utf-8"), re.MULTILINE)
         self.assertCountEqual(headings, [(key, item["title"]) for key, item in self.registry.items()])
         rules = {case["rule"] for case in load()[0] if "rule" in case}
         probes = {p["id"] for p in read_json(TEST / "internal/cases.json")}
         self.assertEqual(set.union(*(set(e["operations"]) for e in self.registry.values())),
-                         suite.OPERATIONS)
+                         suite.OPERATIONS | suite.SPACE_OPERATIONS)
         for key, entry in self.registry.items():
+            if key.startswith("SPACE-"):
+                self.assertLessEqual(set(entry["rules"]), rules | {"HS-10"}, key)
+                adapter = suite.adapter_for(key)
+                source = Path(adapter.__file__)
+                if adapter not in (suite.space_edits, suite.space_points):
+                    source = source.with_suffix(".lua")
+                self.assertTrue(source.is_file())
+                self.assertEqual(entry["probes"], [source.name])
+                self.assertEqual(entry["shrink"], "group")
+                continue
             self.assertLessEqual(set(entry["rules"]), rules, key)
             self.assertLessEqual(set(entry["probes"]), probes, key)
 

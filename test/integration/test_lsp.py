@@ -95,6 +95,37 @@ class LspTests(IsolatedProcess):
     def test_lsp_diagnostics_changes_shutdown_and_exit(self):
         self.exercise_edits()
 
+    def test_hint_space_versions(self):
+        """HS-10. Changing a type alias must affect an unchanged consumer."""
+        session = Session(self)
+        self.initialize(session)
+        uri = self.write("aliases.thlua", "").as_uri()
+        revisions = [
+            ("Kind", "Integer", "1"), ("Kind", "String", "1"),
+            ("Label", "String", '"new"'), ("Kind", "Integer", "1"),
+        ]
+        for version, (key, typ, value) in enumerate(revisions, 1):
+            line = f"local focus:{key} = {value}"
+            source = f"(@let.{key} = {typ})\n{line}\nprint(focus)\n"
+            bad = version == 2
+            self.write("fresh.thlua", source)
+            fresh = self.cli("check", "fresh.thlua", "--json", status=int(bad))
+            expected = [dict(file="fresh.thlua", line=2, column=7,
+                             message="type not match ", severity=1)] if bad else []
+            self.assertEqual(json.loads(fresh.stdout), expected)
+            for d in expected:
+                d["range"] = {side: {"line": d["line"]-1, "character": col}
+                              for side, col in (("start", d["column"]-1), ("end", line.index("=")))}
+                for name in ("file", "line", "column"):
+                    del d[name]
+            self.check_revision(session, uri, version, source, expected)
+            if not bad:
+                params = {"textDocument": {"uri": uri}, "position": {"line": 2, "character": 8}}
+                for n in range(2):
+                    reply = session.request(f"hint-{version}-{n}", "textDocument/hover", params)
+                    self.assertEqual(reply["result"]["contents"]["value"], typ)
+        self.shutdown(session)
+
     def test_lsp_with_extension_globals(self):
         self.exercise_edits(EXTENSION_GLOBALS)
 

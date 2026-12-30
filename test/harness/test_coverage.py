@@ -13,6 +13,7 @@ CHAPTERS = {
     "05-functions": "FN",
     "06-recursive": "REC",
     "07-generics": "GEN",
+    "hint-space/README": "HS",
 }
 
 
@@ -23,15 +24,27 @@ class CoverageTests(unittest.TestCase):
             text = (ROOT / "docs/type-spec" / (chapter + ".md")).read_text(encoding="utf-8")
             rules = re.findall(r"^### ([A-Z]+-\d{2}) ", text, re.MULTILINE)
             self.assertTrue(rules, chapter)
+            if prefix == "HS":
+                self.assertEqual(rules, [f"HS-{n:02}" for n in range(1, 11)])
+                # A single input cannot exercise a version transition.
+                from properties.suite import registry
+                self.assertEqual({k for k, item in registry()[0].items() if "HS-10" in item["rules"]},
+                                 {"SPACE-14", "SPACE-15", "SPACE-17"})
+                rules.remove("HS-10")
             for rule in rules:
                 self.assertNotIn(rule, documented)
                 self.assertEqual(rule.split("-")[0], prefix)
-                documented[rule] = "conformance/" + chapter[3:] + "/"
+                folder = "hint_space" if prefix == "HS" else chapter[3:]
+                documented[rule] = "conformance/" + folder + "/"
         for case in load()[0]:
             if "rule" in case:
                 rule = case["rule"]
                 self.assertTrue(case["name"].startswith(documented[rule]), case["name"])
-                self.assertEqual(case["source"], "cases/" + case["name"] + ".thlua")
+                if rule == "HS-09" and "project" in case:
+                    self.assertEqual(case["project"], "cases/projects/hs_" + case["name"].split("/")[-1])
+                    self.assertEqual(case["entry"], "main.thlua")
+                else:
+                    self.assertEqual(case["source"], "cases/" + case["name"] + ".thlua")
                 tested[rule].add(bool(case["diagnostics"]))
         self.assertEqual(set(tested), set(documented))
         for rule, outcomes in tested.items():

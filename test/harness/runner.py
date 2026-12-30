@@ -55,6 +55,8 @@ def aliases(item):
         yield name.rsplit("_", 1)[-1].upper()
     elif name.startswith("integration."):
         yield "rust_cli.Standalone." + name.rsplit(".", 1)[-1]
+        if name == "integration.test_lsp.LspTests.test_hint_space_versions":
+            yield "HS-10"
     elif name.startswith("harness."):
         yield "test_harness.HarnessTests." + name.rsplit(".", 1)[-1]
 

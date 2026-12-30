@@ -38,7 +38,11 @@ def load_record(path, registry):
                 or not isinstance(record.get("assertion"), str) or not record["assertion"].strip()):
             raise ValueError("invalid counterexample parent or assertion")
     generation = record.get("generation")
-    if code in {"INST-10", "INST-17"} and generation is None:
+    if code == "SPACE-06" and generation is None:
+        from .space_names import is_reviewed
+        if not is_reviewed(record["instance"]):
+            raise ValueError("missing name generator metadata")
+    if code in {"INST-10", "INST-17", "SPACE-13", "SPACE-15"} and generation is None:
         raise ValueError("missing instance generator metadata")
     if generation is not None:
         if (not isinstance(generation, dict)
@@ -85,7 +89,7 @@ def load_record(path, registry):
                 if (tuples.expected_count(record["instance"]) != result["planned"]
                         or not tuples.can_block(record["instance"], result["checks"], result["failures"])):
                     raise ValueError("unjustified missing tuple observations")
-            if code.startswith(("GRAPH-", "INST-")):
+            if code.startswith(("GRAPH-", "INST-", "SPACE-")):
                 from .suite import adapter_for
                 adapter = adapter_for(code)
                 # Only these two traced groups ever produced v1 comparisons.
@@ -176,7 +180,8 @@ def reduction_units(code, failures):
     units = {}
     for failure in failures:
         key = failure["id"]
-        if code in {"TUP-03", "TUP-04", "TUP-06", "GRAPH-03", "GRAPH-04", "GRAPH-06", "GRAPH-07",
+        if code.startswith("SPACE-") or code in {
+                    "TUP-03", "TUP-04", "TUP-06", "GRAPH-03", "GRAPH-04", "GRAPH-06", "GRAPH-07",
                     "GRAPH-08", "GRAPH-09", "GRAPH-10", "GRAPH-11", "GRAPH-12",
                     "INST-02", "INST-04", "INST-05", "INST-06", "INST-07", "INST-08",
                     "INST-09", "INST-10", "INST-11", "INST-12", "INST-13", "INST-14",

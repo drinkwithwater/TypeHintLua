@@ -841,5 +841,178 @@
         }
       }
     ]
+  },
+  "SPACE-02": {
+    "reason": "预留被裸名和补全误当定义，父层补全覆盖子层。",
+    "instance": {
+      "samples": [
+        {"id": "pending", "kind": "lexical", "depth": 1, "width": 1, "events": [[1, "reserve", 1, 1], [2, "local", 1, 1], [3, "bare", 1, 1], [4, "lookup", 1, 1], [5, "put", 1, 1], [6, "bare", 1, 1], [7, "reserve", 1, 1]]},
+        {"id": "outer", "kind": "lexical", "depth": 2, "width": 1, "events": [[1, "reserve", 2, 1], [2, "put", 1, 1], [3, "bare", 2, 1], [4, "lookup", 2, 1], [5, "put", 2, 1], [6, "bare", 2, 1]]},
+        {"id": "completion", "kind": "completion"}
+      ]
+    },
+    "observed": [
+      {"id": "pending/e3", "expected": {"result": "missing", "stable": true, "pure": true, "slot": "reserved", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "1", "rhs": 0, "slot": "reserved", "stable": true}},
+      {"id": "pending/e4", "expected": {"result": "missing", "stable": true, "pure": true, "slot": "reserved", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "1", "rhs": 0, "slot": "reserved", "stable": true}},
+      {"id": "outer/e3", "expected": {"result": "1", "stable": true, "pure": true, "slot": "reserved", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "2", "rhs": 0, "slot": "reserved", "stable": true}},
+      {"id": "outer/e4", "expected": {"result": "1", "stable": true, "pure": true, "slot": "reserved", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "2", "rhs": 0, "slot": "reserved", "stable": true}},
+      {"id": "completion/omitReservation", "expected": true, "actual": false},
+      {"id": "completion/localTemplate", "expected": true, "actual": false}
+    ]
+  },
+  "SPACE-03": {
+    "reason": "已有父层同名时，内层预留及定义都被拒绝。",
+    "instance": {
+      "samples": [
+        {"id": "parentFirst", "kind": "lexical", "depth": 2, "width": 1, "events": [[1, "put", 1, 1], [2, "bare", 2, 1], [3, "reserve", 2, 1], [4, "bare", 2, 1], [5, "put", 2, 1], [6, "bare", 2, 1], [7, "bare", 1, 1]]},
+        {"id": "childFirst", "kind": "lexical", "depth": 2, "width": 1, "events": [[1, "put", 2, 1], [2, "put", 1, 1], [3, "bare", 1, 1], [4, "bare", 2, 1], [5, "reserve", 2, 1]]},
+        {"id": "nearest", "kind": "lexical", "depth": 3, "width": 1, "events": [[1, "put", 1, 1], [2, "put", 2, 1], [3, "lookup", 3, 1], [4, "bare", 3, 1], [5, "put", 3, 1], [6, "lookup", 3, 1], [7, "bare", 1, 1]]}
+      ]
+    },
+    "observed": [
+      {"id": "parentFirst/e3", "expected": {"result": "2", "stable": true, "pure": true, "slot": "reserved", "rhs": 0, "key": 1}, "actual": {"key": 1, "pure": true, "result": "parent", "rhs": 0, "slot": "none", "stable": true}},
+      {"id": "parentFirst/e4", "expected": {"result": "1", "stable": true, "pure": true, "slot": "reserved", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "1", "rhs": 0, "slot": "none", "stable": true}},
+      {"id": "parentFirst/e5", "expected": {"result": "ok", "stable": true, "pure": true, "slot": "defined", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "parent", "rhs": 1, "slot": "none", "stable": true}},
+      {"id": "parentFirst/e6", "expected": {"result": "2", "stable": true, "pure": true, "slot": "defined", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "1", "rhs": 0, "slot": "none", "stable": true}},
+      {"id": "nearest/e2", "expected": {"result": "ok", "stable": true, "pure": true, "slot": "defined", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "parent", "rhs": 1, "slot": "none", "stable": true}},
+      {"id": "nearest/e3", "expected": {"result": "2", "stable": true, "pure": true, "slot": "none", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "1", "rhs": 0, "slot": "none", "stable": true}},
+      {"id": "nearest/e4", "expected": {"result": "2", "stable": true, "pure": true, "slot": "none", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "1", "rhs": 0, "slot": "none", "stable": true}},
+      {"id": "nearest/e5", "expected": {"result": "ok", "stable": true, "pure": true, "slot": "defined", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "parent", "rhs": 1, "slot": "none", "stable": true}},
+      {"id": "nearest/e6", "expected": {"result": "3", "stable": true, "pure": true, "slot": "defined", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "1", "rhs": 0, "slot": "none", "stable": true}}
+    ]
+  },
+  "SPACE-04": {
+    "reason": "关闭后仍能写入预留位置。",
+    "instance": {
+      "samples": [
+        {"id": "single", "kind": "lexical", "depth": 1, "width": 1, "events": [[1, "put", 1, 1], [2, "put", 1, 1], [3, "reserve", 1, 1], [4, "bare", 1, 1]]},
+        {"id": "closed", "kind": "lexical", "depth": 1, "width": 3, "events": [[1, "reserve", 1, 1], [2, "put", 1, 2], [3, "close", 1, 1], [4, "reserve", 1, 1], [5, "reserve", 1, 2], [6, "reserve", 1, 3], [7, "put", 1, 1], [8, "put", 1, 3]]},
+        {"id": "alias", "kind": "alias"}
+      ]
+    },
+    "observed": [
+      {"id": "closed/e7", "expected": {"result": "closed", "stable": true, "pure": true, "slot": "reserved", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "ok", "rhs": 1, "slot": "defined", "stable": true}}
+    ]
+  },
+  "SPACE-05": {
+    "reason": "读取或写入缺失中间层会自动定义空间。",
+    "instance": {
+      "samples": [
+        {"id": "nestedRead", "kind": "nestedRead"},
+        {"id": "nestedWrite", "kind": "nestedWrite"},
+        {"id": "shared", "kind": "shared"},
+        {"id": "easy", "kind": "easy"}
+      ]
+    },
+    "observed": [
+      {"id": "nestedRead/access", "expected": "namespace", "actual": "ok"},
+      {"id": "nestedRead/implicit", "expected": false, "actual": true},
+      {"id": "nestedRead/define", "expected": "ok", "actual": "duplicate"},
+      {"id": "nestedWrite/access", "expected": "namespace", "actual": "ok"},
+      {"id": "nestedWrite/implicit", "expected": false, "actual": true},
+      {"id": "nestedWrite/define", "expected": "ok", "actual": "duplicate"}
+    ]
+  },
+  "SPACE-06": {
+    "reason": "H4 复核的 12 条固定历史。查找命中仅预留名字、父层同名阻塞本层、关闭后补写或先报重复。新生成与缩减输入不适用。",
+    "instance": {
+      "samples": [
+        {"id": "case1", "kind": "lexical", "depth": 3, "width": 1, "events": [[1, "bare", 2, 1], [2, "bare", 1, 1], [3, "put", 1, 1], [4, "lookup", 2, 1], [5, "lookup", 2, 1], [6, "bare", 3, 1], [7, "reserve", 3, 1], [8, "bare", 2, 1], [9, "put", 3, 1], [10, "lookup", 3, 1]]},
+        {"id": "case2", "kind": "lexical", "depth": 3, "width": 2, "events": [[1, "close", 2, 2], [2, "reserve", 1, 1], [3, "close", 2, 2], [4, "close", 1, 1], [5, "bare", 1, 2], [6, "close", 2, 2], [7, "reserve", 1, 2], [8, "reserve", 1, 2], [9, "close", 2, 2], [10, "bare", 2, 1], [11, "close", 2, 1], [12, "bare", 1, 2], [13, "reserve", 1, 2], [14, "bare", 2, 2], [15, "put", 1, 1], [16, "lookup", 3, 2]]},
+        {"id": "case3", "kind": "lexical", "depth": 2, "width": 1, "events": [[1, "bare", 1, 1], [2, "reserve", 2, 1], [3, "lookup", 1, 1], [4, "bare", 2, 1], [5, "reserve", 2, 1], [6, "bare", 1, 1], [7, "put", 2, 1], [8, "lookup", 1, 1]]},
+        {"id": "case4", "kind": "lexical", "depth": 1, "width": 2, "events": [[1, "bare", 1, 2], [2, "put", 1, 1], [3, "close", 1, 1], [4, "close", 1, 1], [5, "reserve", 1, 2], [6, "bare", 1, 1], [7, "put", 1, 1], [8, "lookup", 1, 1]]},
+        {"id": "case5", "kind": "lexical", "depth": 2, "width": 2, "events": [[1, "put", 1, 1], [2, "put", 1, 2], [3, "close", 1, 1], [4, "close", 1, 1], [5, "close", 2, 1], [6, "close", 1, 2], [7, "put", 2, 2], [8, "put", 1, 1], [9, "reserve", 1, 2], [10, "bare", 1, 1], [11, "put", 2, 1], [12, "lookup", 1, 2]]},
+        {"id": "case6", "kind": "lexical", "depth": 2, "width": 2, "events": [[1, "bare", 2, 2], [2, "lookup", 2, 2], [3, "put", 2, 1], [4, "reserve", 1, 1], [5, "lookup", 2, 1], [6, "reserve", 2, 1], [7, "close", 2, 2], [8, "put", 2, 1], [9, "reserve", 2, 2], [10, "bare", 2, 1], [11, "put", 1, 1], [12, "lookup", 2, 2]]},
+        {"id": "case7", "kind": "lexical", "depth": 1, "width": 2, "events": [[1, "reserve", 1, 1], [2, "close", 1, 2], [3, "reserve", 1, 2], [4, "close", 1, 2], [5, "reserve", 1, 1], [6, "bare", 1, 1], [7, "put", 1, 1], [8, "lookup", 1, 2]]},
+        {"id": "case8", "kind": "lexical", "depth": 3, "width": 2, "events": [[1, "put", 2, 2], [2, "bare", 2, 2], [3, "bare", 1, 1], [4, "lookup", 1, 2], [5, "bare", 2, 1], [6, "lookup", 3, 1], [7, "local", 2, 2], [8, "put", 3, 2], [9, "local", 3, 1], [10, "put", 3, 2], [11, "lookup", 2, 2], [12, "reserve", 1, 2], [13, "reserve", 1, 1], [14, "bare", 3, 2], [15, "put", 2, 2], [16, "lookup", 1, 2]]},
+        {"id": "case9", "kind": "lexical", "depth": 1, "width": 2, "events": [[1, "put", 1, 2], [2, "local", 1, 1], [3, "close", 1, 2], [4, "bare", 1, 1], [5, "reserve", 1, 2], [6, "bare", 1, 2], [7, "put", 1, 2], [8, "lookup", 1, 1]]},
+        {"id": "case10", "kind": "lexical", "depth": 1, "width": 2, "events": [[1, "local", 1, 2], [2, "close", 1, 2], [3, "bare", 1, 1], [4, "bare", 1, 1], [5, "reserve", 1, 1], [6, "bare", 1, 1], [7, "put", 1, 2], [8, "lookup", 1, 1]]},
+        {"id": "case11", "kind": "lexical", "depth": 1, "width": 1, "events": [[1, "local", 1, 1], [2, "lookup", 1, 1], [3, "reserve", 1, 1], [4, "bare", 1, 1], [5, "put", 1, 1], [6, "lookup", 1, 1]]},
+        {"id": "case12", "kind": "lexical", "depth": 3, "width": 1, "events": [[1, "close", 2, 1], [2, "put", 2, 1], [3, "bare", 2, 1], [4, "reserve", 3, 1], [5, "local", 1, 1], [6, "local", 3, 1], [7, "reserve", 3, 1], [8, "bare", 1, 1], [9, "put", 2, 1], [10, "lookup", 3, 1]]}
+      ]
+    },
+    "observed": [
+      {"id": "case1/e7", "expected": {"result": "3", "stable": true, "pure": true, "slot": "reserved", "rhs": 0, "key": 1}, "actual": {"key": 1, "pure": true, "result": "parent", "rhs": 0, "slot": "none", "stable": true}},
+      {"id": "case1/e9", "expected": {"result": "ok", "stable": true, "pure": true, "slot": "defined", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "parent", "rhs": 1, "slot": "none", "stable": true}},
+      {"id": "case1/e10", "expected": {"result": "3", "stable": true, "pure": true, "slot": "defined", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "1", "rhs": 0, "slot": "none", "stable": true}},
+      {"id": "case2/e10", "expected": {"result": "missing", "stable": true, "pure": true, "slot": "none", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "1", "rhs": 0, "slot": "none", "stable": true}},
+      {"id": "case2/e15", "expected": {"result": "closed", "stable": true, "pure": true, "slot": "reserved", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "ok", "rhs": 1, "slot": "defined", "stable": true}},
+      {"id": "case3/e4", "expected": {"result": "missing", "stable": true, "pure": true, "slot": "reserved", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "2", "rhs": 0, "slot": "reserved", "stable": true}},
+      {"id": "case4/e7", "expected": {"result": "closed", "stable": true, "pure": true, "slot": "defined", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "duplicate", "rhs": 1, "slot": "defined", "stable": true}},
+      {"id": "case5/e8", "expected": {"result": "closed", "stable": true, "pure": true, "slot": "defined", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "duplicate", "rhs": 1, "slot": "defined", "stable": true}},
+      {"id": "case6/e8", "expected": {"result": "closed", "stable": true, "pure": true, "slot": "defined", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "duplicate", "rhs": 1, "slot": "defined", "stable": true}},
+      {"id": "case7/e6", "expected": {"result": "missing", "stable": true, "pure": true, "slot": "reserved", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "1", "rhs": 0, "slot": "reserved", "stable": true}},
+      {"id": "case7/e7", "expected": {"result": "closed", "stable": true, "pure": true, "slot": "reserved", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "ok", "rhs": 1, "slot": "defined", "stable": true}},
+      {"id": "case8/e8", "expected": {"result": "ok", "stable": true, "pure": true, "slot": "defined", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "parent", "rhs": 1, "slot": "none", "stable": true}},
+      {"id": "case8/e10", "expected": {"result": "duplicate", "stable": true, "pure": true, "slot": "defined", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "parent", "rhs": 1, "slot": "none", "stable": true}},
+      {"id": "case8/e14", "expected": {"result": "3", "stable": true, "pure": true, "slot": "defined", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "2", "rhs": 0, "slot": "none", "stable": true}},
+      {"id": "case8/e16", "expected": {"result": "missing", "stable": true, "pure": true, "slot": "reserved", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "1", "rhs": 0, "slot": "reserved", "stable": true}},
+      {"id": "case9/e7", "expected": {"result": "closed", "stable": true, "pure": true, "slot": "defined", "rhs": 1, "key": 1}, "actual": {"key": 1, "pure": true, "result": "duplicate", "rhs": 1, "slot": "defined", "stable": true}},
+      {"id": "case11/e4", "expected": {"result": "missing", "stable": true, "pure": true, "slot": "reserved", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "1", "rhs": 0, "slot": "reserved", "stable": true}},
+      {"id": "case12/e10", "expected": {"result": "missing", "stable": true, "pure": true, "slot": "reserved", "rhs": 0, "key": 0}, "actual": {"key": 0, "pure": true, "result": "3", "rhs": 0, "slot": "reserved", "stable": true}}
+    ]
+  },
+  "SPACE-11": {
+    "reason": "HS-08 延迟任务失败后，没有向已挂起的最终结果读者传播失败。等待者未结束，无关请求仍能完成。",
+    "instance": {
+      "plan": "SPACE-11",
+      "samples": [
+        {"id": "release-1", "kind": "release", "depth": 1, "width": 1, "reverse": false},
+        {"id": "release-3", "kind": "release", "depth": 3, "width": 2, "reverse": false},
+        {"id": "release-3-reverse", "kind": "release", "depth": 3, "width": 2, "reverse": true},
+        {"id": "failure-1", "kind": "failure", "depth": 1, "width": 1, "reverse": false},
+        {"id": "failure-3", "kind": "failure", "depth": 3, "width": 2, "reverse": false},
+        {"id": "failure-3-reverse", "kind": "failure", "depth": 3, "width": 2, "reverse": true}
+      ]
+    },
+    "observed": [
+      {"id": "failure-1/failed", "expected": 1, "actual": 0},
+      {"id": "failure-1/finished", "expected": 1, "actual": 0},
+      {"id": "failure-3/failed", "expected": 2, "actual": 0},
+      {"id": "failure-3/finished", "expected": 2, "actual": 0},
+      {"id": "failure-3-reverse/failed", "expected": 2, "actual": 0},
+      {"id": "failure-3-reverse/finished", "expected": 2, "actual": 0}
+    ]
+  },
+  "SPACE-16": {
+    "reason": "HS-04/08 归并失败时读者仍在等待，承担合法性校验的回调通过前结果已被读到，校验失败后仍被当作成功。独立通知失败单独核对。",
+    "instance": {
+      "plan": "publication-boundaries",
+      "samples": [
+        {"id": "merge-ok", "phase": "merge", "fail": false},
+        {"id": "merge-fail", "phase": "merge", "fail": true},
+        {"id": "validate-ok", "phase": "validate", "fail": false},
+        {"id": "validate-fail", "phase": "validate", "fail": true},
+        {"id": "notify-ok", "phase": "notify", "fail": false},
+        {"id": "notify-fail", "phase": "notify", "fail": true}
+      ]
+    },
+    "observed": [
+      {"id": "merge-fail/after", "expected": {"visible": {"source": "none", "instance": "none"}, "readers": {"one": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "two": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "via": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}}}, "actual": {"readers": {"one": {"entered": 1, "replies": 0, "state": "waiting", "value": "none"}, "two": {"entered": 1, "replies": 0, "state": "waiting", "value": "none"}, "via": {"entered": 1, "replies": 0, "state": "waiting", "value": "none"}}, "visible": {"instance": "none", "source": "none"}}},
+      {"id": "merge-fail/fresh", "expected": {"one": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "two": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "via": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}}, "actual": {"one": {"entered": 1, "replies": 0, "state": "waiting", "value": "none"}, "two": {"entered": 1, "replies": 0, "state": "waiting", "value": "none"}, "via": {"entered": 1, "replies": 0, "state": "waiting", "value": "none"}}},
+      {"id": "merge-fail/cached", "expected": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "actual": {"entered": 1, "replies": 0, "state": "waiting", "value": "none"}},
+      {"id": "merge-fail/final", "expected": {"visible": {"source": "none", "instance": "none"}, "readers": {"one": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "two": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "via": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}}}, "actual": {"readers": {"one": {"entered": 1, "replies": 0, "state": "waiting", "value": "none"}, "two": {"entered": 1, "replies": 0, "state": "waiting", "value": "none"}, "via": {"entered": 1, "replies": 0, "state": "waiting", "value": "none"}}, "visible": {"instance": "none", "source": "none"}}},
+      {"id": "validate-ok/during", "expected": {"visible": {"source": "none", "instance": "none"}, "readers": {"one": {"state": "waiting", "entered": 1, "replies": 0, "value": "none"}, "two": {"state": "waiting", "entered": 1, "replies": 0, "value": "none"}, "via": {"state": "waiting", "entered": 1, "replies": 0, "value": "none"}}}, "actual": {"readers": {"one": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}, "two": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}, "via": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}}, "visible": {"instance": "Integer", "source": "Integer"}}},
+      {"id": "validate-fail/during", "expected": {"visible": {"source": "none", "instance": "none"}, "readers": {"one": {"state": "waiting", "entered": 1, "replies": 0, "value": "none"}, "two": {"state": "waiting", "entered": 1, "replies": 0, "value": "none"}, "via": {"state": "waiting", "entered": 1, "replies": 0, "value": "none"}}}, "actual": {"readers": {"one": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}, "two": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}, "via": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}}, "visible": {"instance": "Integer", "source": "Integer"}}},
+      {"id": "validate-fail/after", "expected": {"visible": {"source": "none", "instance": "none"}, "readers": {"one": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "two": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "via": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}}}, "actual": {"readers": {"one": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}, "two": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}, "via": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}}, "visible": {"instance": "Integer", "source": "Integer"}}},
+      {"id": "validate-fail/fresh", "expected": {"one": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "two": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "via": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}}, "actual": {"one": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}, "two": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}, "via": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}}},
+      {"id": "validate-fail/cached", "expected": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "actual": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}},
+      {"id": "validate-fail/final", "expected": {"visible": {"source": "none", "instance": "none"}, "readers": {"one": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "two": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}, "via": {"state": "done", "entered": 1, "replies": 1, "value": "failed"}}}, "actual": {"readers": {"one": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}, "two": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}, "via": {"entered": 1, "replies": 1, "state": "done", "value": "Integer"}}, "visible": {"instance": "Integer", "source": "Integer"}}}
+    ]
+  },
+  "SPACE-17": {
+    "reason": "同一版本内两处悬停均返回块尾的最后一个字面量。截短程序及撤销编辑后，较早位置仍可单独得到正确结果。",
+    "instance": {
+      "samples": [
+        {"id": "number", "first": "3", "last": "\"done\""},
+        {"id": "text", "first": "\"done\"", "last": "3"}
+      ]
+    },
+    "observed": [
+      {"id": "number/early", "expected": "Literal(3)", "actual": "Literal('done')"},
+      {"id": "number/repeat", "expected": "Literal(3)", "actual": "Literal('done')"},
+      {"id": "text/early", "expected": "Literal('done')", "actual": "Literal(3)"},
+      {"id": "text/repeat", "expected": "Literal('done')", "actual": "Literal(3)"}
+    ]
   }
 }

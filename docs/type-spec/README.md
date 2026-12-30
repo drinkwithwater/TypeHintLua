@@ -1,5 +1,7 @@
 # TypeHintLua 类型规范草案
 
+[Hint Space 独立规范](hint-space/README.md)覆盖 HS-01 至 HS-10。可从[五种名字写法](hint-space/02-names.md)、[性质索引](hint-space/properties.md)、[实现差异](hint-space/review.md)和[延迟求值审查](hint-space/lazy-review.md)进入。共 45 份语言输入和 17 组性质，单独计算，不占用第 08 章编号。
+
 本轮定义普通值、类型关系、联合与交集、对象、函数、递归类型和泛型的目标行为。**先读目标规则，再对照实际诊断。** 例如 [OBJ-02](04-objects.md#obj-02-只读视图与可写字段) 规定接口视图只读。用例把越权写入登记为错误，检查器现在却返回空列表。两者分别保存在[正式清单](../../test/cases/manifest.json)和[差异记录](../../test/baselines/gaps.json)中。
 
 实现者可以从[八种类型运算](operations/00-foundations.md)和[元组运算](tuples/README.md)开始，查阅[就绪与等待](operations/09-resolution.md)、[性质与验证索引](operations/10-algebraic-laws.md)和[生成、回放与反例缩减](../../test/properties/README.md)。前七章用 264 个语言输入验证 32 条规则，另有 47 组跨章性质检查。[类型运算审查](operations/audit.md)、[元组审查](tuples/audit.md)、[递归类型专项审查](recursive/review.md)与[泛型专项审查](generics/review.md)汇总证据、实现差异和后续章节依赖。
@@ -28,4 +30,4 @@
 
 ## 后续次序
 
-[TypeScript 案例索引](references.md)说明哪些测试问题可以借用、哪些需要 Lua 特有的对照。[类型运算设计](../type-algebra.md)与[内部探针](../../goal/README.md)记录已有实现契约。后续建议依次补充 08 控制流收窄、09 自动推导、10 Hint Space 与类型计算环境。现有相关场景仍参加回归。本轮没有规定新的数据结构、增量失效算法或编辑器延迟指标。
+[TypeScript 案例索引](references.md)说明哪些测试问题可以借用、哪些需要 Lua 特有的对照。[类型运算设计](../type-algebra.md)与[内部探针](../../goal/README.md)记录已有实现契约。第 08 章控制流收窄、09 自动推导和 10 类型计算环境将复用 Hint Space 的程序点、发布及环境边界。统一延迟求值和协程调度机制仍待设计。这里没有规定生产缓存结构、失效算法或编辑器延迟指标。

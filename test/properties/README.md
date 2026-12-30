@@ -17,7 +17,7 @@ python test.py --no-build --filter properties.test_
 
 第一条命令核对同一个函数能否同时满足两个互不包含的签名。当前两个签名都接纳它，检查器却把交集判空，回归模式会列出 `KNOWN_GAP`。第二条命令运行[对应程序](../cases/conformance/algebra/function_witness.thlua)，类型检查应在严格模式失败，运行仍会打印 `true`。二者能定位到同一问题。
 
-`--properties` 只运行登记的 47 组性质。省略时全套还包含测试器自测、原语言场景、内部探针和集成测试。`--filter` 对编号、运算名、规则号等做区分大小写的子串匹配。按规则筛选时可同时选中语言用例和多个性质。空选集报错。原有 G01–G21 也可用 `python goal/run.py --strict` 独立运行。
+`--properties` 只运行登记的 64 组性质。省略时全套还包含测试器自测、原语言场景、内部探针和集成测试。`--filter` 对编号、运算名、规则号等做区分大小写的子串匹配。按规则筛选时可同时选中语言用例和多个性质。空选集报错。原有 G01–G21 也可用 `python goal/run.py --strict` 独立运行。
 
 ## 验证依据与边界
 
@@ -47,6 +47,19 @@ python test.py --no-build --filter properties.test_
 
 FIN-01 的六个标签包含整数 1、浮点 1.0、False 和 Nil。模型先独立计算期望，再组合实测的闭合运算表。若表项有误，依赖它的后续性质会标为 `blocked`。报告中的 `checks` 和 `planned` 统计断言，一次成组对照可以包含多个值。只有满足传递律前提的组合才计入该性质。有限枚举不保证无限值域、任意函数交集、递归类型或跨语句副作用也成立。报告另列 `deferred`，这些范围不计入通过数。
 
+## Hint Space 的实验范围
+
+[规则和性质索引](../../docs/type-spec/hint-space/properties.md)使用独立的操作集合。SPACE-01 至 06 观察词法查询与名字空间，07 至 13 检查求值、递归、模板和模块，14、15 比较两种测试侧求值器，16 观察真实发布顺序，17 比较真实 LSP 的程序点。默认共 690 项断言。每条历史内的相关断言成组缩减，各历史独立缩减。
+
+```sh
+python test.py --properties --filter SPACE-
+python test.py --no-build --spec-strict --filter HS-08
+python test.py --no-build --generate 12 --seed 1729 --filter SPACE-
+python test.py --release --generate 120 --seed 527 --depth 4 --width 4 --filter SPACE- --spec-strict
+```
+
+SPACE-06 的默认回归使用逐步审阅并写入 [reviewed](space_names.py) 的 12 条固定历史。每条都必须与差异登记中的输入和整组失败完全一致。指定生成参数会另行搜索 06、13、15，分别以帧和键、转发层数与读者、作用域和键为界限。即使种子与发现问题时相同，生成记录也不能享受固定差异放行。预期 SPACE-06 的显式搜索会返回非零，具体偏差及缩减方法见[阶段审查](../../docs/type-spec/hint-space/review.md)。
+
 ## 检查范围与回放兼容
 
 默认的 FIN-01、STR-01、STR-02、STR-03 使用 `instance.plan` 末尾带 `-v2` 的观测方案。回放旧文件时保留原来的比较项目与计数。这个版本区分哪些断言参与比较，和记录格式的 `version`、生成器的 `generation.version` 分别维护。使用新方案检查同一性质时按编号运行。
@@ -56,7 +69,7 @@ FIN-01 的六个标签包含整数 1、浮点 1.0、False 和 Nil。模型先独
 - TUP 组可用 `python test.py --properties --filter TUP-` 单跑。JSON 中的 `evidence` 注明来源和模型见证，`[]` 是空序列，`null` 表示该项没有见证。构造失败保留精确错误，只排除依赖该失败的查询。详见[元组证据矩阵](../../docs/type-spec/tuples/README.md)。
 - GRAPH 组可用 `python test.py --properties --filter GRAPH-` 单跑。`python test.py --filter REC-` 同时运行 51 份语言输入的 153 个步骤。默认十二组共 8,150 项断言。`evidence` 中的候选对、剔除轮数及读见证来自独立模型。`lr` 表示左包含右。原始查询和组别范围见[递归证据矩阵](../../docs/type-spec/recursive/README.md)。
 - INST 组可用 `python test.py --properties --filter INST-` 单跑。默认 1,602 项中实际执行 1,598 项。INST-06 只有在指定侧构造失败、预期形状和实际错误均可核实时，才允许扣除该样本两项下游比较。[分组与复现](../../docs/type-spec/generics/README.md)列出全部前提。
-- 默认 47 组计划 1,213,567 项断言，当前执行 1,213,547 项，20 项受阻。FIN-01 占 1,195,409 项。分组对照、重复组合和独立语言输入分别计数。见[有限域的计数方式](../../docs/type-spec/operations/10-algebraic-laws.md)。
+- 默认 64 组计划 1,214,257 项断言，当前执行 1,214,237 项，20 项受阻。FIN-01 占 1,195,409 项。分组对照、重复组合和独立语言输入分别计数。见[有限域的计数方式](../../docs/type-spec/operations/10-algebraic-laws.md)。
 
 ## 生成与回放
 
@@ -67,7 +80,7 @@ python test.py --release --generate 120 --seed 527 --depth 4 --width 4 --filter 
 python test.py --release --generate 120 --seed 527 --depth 4 --width 4 --filter INST- --spec-strict
 ```
 
-日常运行用种子 1729，FIN-03、STR-03、TUP-06、GRAPH-07、GRAPH-12、INST-10、INST-17 各生成 12 份样本，深度和宽度均为 3。指定任一生成参数会只选生成组。每组样本数允许 1 至 120，深度与宽度允许 1 至 4。TUP-06 的深度限制形参个数与固定前缀长度，宽度限制每侧分支数。重复尾部另记，禁止把深度当作尾部允许的最大长度。GRAPH-07 每侧最多 `2 ** depth` 个不同节点，每个节点有一个 next，整侧另有至多 width 条 fork 边。图内回边不消耗新的节点预算。GRAPH-12 对同形的两侧重编号，最多改变 width 个载荷。节点上限仍为 `2 ** depth`，混合方向另限最多 4 个，见[生成边界](../../docs/type-spec/recursive/08-composition-tests.md)。INST-10 的宽度限制形参与引用位置数，深度限制包装层数，八类结构轮换覆盖。INST-17 以深度和宽度的较小者约束每侧节点数和形参数，每次启动最多测 30 份，分会话构造。[图与前缀实验](../../docs/type-spec/generics/08-orbits.md)记录覆盖条件。一次内部观测的默认进程超时为 60 秒，INST-07、15、16、17 的上限为 30 秒，一份源码检查为 30 秒。无有效样本、输出缺失、超时和异常都不能通过。
+日常运行用种子 1729，FIN-03、STR-03、TUP-06、GRAPH-07、GRAPH-12、INST-10、INST-17、SPACE-13、SPACE-15 各生成 12 份样本，深度和宽度均为 3。指定任一生成参数会只选生成组。每组样本数允许 1 至 120，深度与宽度允许 1 至 4。TUP-06 的深度限制形参个数与固定前缀长度，宽度限制每侧分支数。重复尾部另记，禁止把深度当作尾部允许的最大长度。GRAPH-07 每侧最多 `2 ** depth` 个不同节点，每个节点有一个 next，整侧另有至多 width 条 fork 边。图内回边不消耗新的节点预算。GRAPH-12 对同形的两侧重编号，最多改变 width 个载荷。节点上限仍为 `2 ** depth`，混合方向另限最多 4 个，见[生成边界](../../docs/type-spec/recursive/08-composition-tests.md)。INST-10 的宽度限制形参与引用位置数，深度限制包装层数，八类结构轮换覆盖。INST-17 以深度和宽度的较小者约束每侧节点数和形参数，每次启动最多测 30 份，分会话构造。[图与前缀实验](../../docs/type-spec/generics/08-orbits.md)记录覆盖条件。一次内部观测的默认进程超时为 60 秒，INST-07、15、16、17 的上限为 30 秒，一份源码检查为 30 秒。无有效样本、输出缺失、超时和异常都不能通过。
 
 每次命令会覆盖同模式的 `target/test-results/regression.{json,md}` 或 `spec-strict.{json,md}`。终端和报告同时给出 `target/test-results/properties/` 下的回放文件。文件名包含内容摘要，原例和缩减结果分别保存。记录包括格式版本、性质编号、具体输入、被测二进制摘要和观测，生成组另有生成器版本、种子、规模和样本序号。需要长期保留的记录应在清理 `target/` 前另存。
 

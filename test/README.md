@@ -49,19 +49,21 @@ python test/rust_cli.py
 
 | 位置 | 数量 | 职责 |
 | --- | ---: | --- |
-| [cases/conformance](cases/conformance/) | 264 | 七章规范的正反例、边界及多种构造顺序 |
+| [cases/conformance](cases/conformance/) | 304 | 七章规范 264 份及 Hint Space 单文件 40 份 |
 | [cases/regression](cases/regression/) | 49 | 34 个旧综合场景、12 个扩展场景和 3 个从档案提取的场景 |
 | [cases/syntax](cases/syntax/)、[cases/invalid](cases/invalid/) | 35、31 | Lua 语法、控制流、编码边界、提示语法和非法输入 |
 | [cases/hints](cases/hints/) | 14 | 两种空间、提示擦除、模板、显式泛型与运行行为 |
-| [cases/projects](cases/projects/) | 7 | 多文件、声明解析、模块依赖、缺失与循环 |
-| [properties](properties/README.md) | 47 组与 162 项自测 | 八种类型运算、[元组运算](../docs/type-spec/tuples/README.md)、[递归类型](../docs/type-spec/recursive/README.md)、[泛型](../docs/type-spec/generics/README.md)、独立参考模型、确定性枚举、生成、回放和缩减 |
+| [cases/projects](cases/projects/) | 12 | 含 5 个 Hint Space 项目，覆盖多文件、声明解析、模块依赖、缺失与循环 |
+| [properties](properties/README.md) | 64 组与 183 项自测 | [Hint Space](../docs/type-spec/hint-space/README.md)、八种类型运算、[元组运算](../docs/type-spec/tuples/README.md)、[递归类型](../docs/type-spec/recursive/README.md)、[泛型](../docs/type-spec/generics/README.md)、独立参考模型、确定性枚举、生成、回放和缩减 |
 | [internal](internal/) | 21 | 真实类型管理器、集合与关系、调度和缓存契约 |
-| [integration](integration/) | 11 | CLI、宿主、历史入口、真实 stdio LSP 与可重复的编辑次序 |
+| [integration](integration/) | 12 | CLI、宿主、历史入口、真实 stdio LSP 与可重复的编辑次序 |
 | [harness](harness/) | 19 | 测试器自测、规则追溯、旧阶段及文件边界 |
 | [rust/lsp.rs](../rust/lsp.rs) | 4 | Rust 协议帧解析，单独由 Cargo 运行 |
 | [archive](archive/) | 11 份材料 | 未登记的原始实验和历史记录，不自动执行 |
 
-[清单](cases/manifest.json)的 400 个语言输入展开为 400 个编译、339 个检查和 259 个运行步骤，共 998 项。加上性质、内部、集成和框架自测，统一入口共运行 1,258 项 Python 测试。[迁移对照](MIGRATION.md)列出旧套件的去向。第三方测试和本地草稿不参与。
+[清单](cases/manifest.json)的 445 个语言输入展开为 445 个编译、384 个检查和 304 个运行步骤，共 1,133 项。加上性质、内部、集成和框架自测，统一入口共运行 1,432 项 Python 测试。[迁移对照](MIGRATION.md)列出旧套件的去向。第三方测试和本地草稿不参与。
+
+独立的 [Hint Space 规范](../docs/type-spec/hint-space/README.md)覆盖十项主题。运行 `python test.py --filter HS-` 可检查 45 份程序的 135 个步骤、17 组性质和一项多版本 LSP 集成测试。按 `--properties --filter SPACE-` 单跑性质。回归模式精确记录 12 项语言差异和 8 组性质差异，严格模式应逐项暴露。参见[阶段审查及延迟求值问题](../docs/type-spec/hint-space/review.md)。
 
 第 06 章有 51 个语言输入与 12 组递归性质。`python test.py --filter REC-` 运行 165 项。新增的签名回边、权限、失败恢复和组合实验见[专项审查](../docs/type-spec/recursive/review.md)。
 

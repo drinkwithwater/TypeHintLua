@@ -421,5 +421,282 @@
     "domain": "受限实参轮换、结构与签名位置、标签及创建与查询顺序",
     "law": "比较手写图、实际展开、标签返回以及首次和重复查询的两个方向",
     "shrink": "group"
+  },
+  "SPACE-01": {
+    "title": "查找纯度和引用身份",
+    "operations": [
+      "Lookup",
+      "Reserve"
+    ],
+    "rules": [
+      "HS-02"
+    ],
+    "probes": [
+      "space_names.lua"
+    ],
+    "domain": "两个帧和不同键",
+    "law": "同一空间和键重复取得同一引用。纯查询不增加记录，其他键不共用记录",
+    "shrink": "group"
+  },
+  "SPACE-02": {
+    "title": "预留与裸名解析",
+    "operations": [
+      "Lookup",
+      "Reserve",
+      "Define"
+    ],
+    "rules": [
+      "HS-02",
+      "HS-03"
+    ],
+    "probes": [
+      "space_names.lua"
+    ],
+    "domain": "预留、定义前后及补全",
+    "law": "预留不使裸名可见。定义后，查找和补全都选择最近的已定义目标",
+    "shrink": "group"
+  },
+  "SPACE-03": {
+    "title": "同名遮蔽与定义次序",
+    "operations": [
+      "Lookup",
+      "Define"
+    ],
+    "rules": [
+      "HS-02"
+    ],
+    "probes": [
+      "space_names.lua"
+    ],
+    "domain": "父先、子先、三层同名",
+    "law": "允许当前层显式遮蔽，子层提交前的裸名仍查外层，提交后两个目标均稳定",
+    "shrink": "group"
+  },
+  "SPACE-04": {
+    "title": "单次定义、别名和关闭",
+    "operations": [
+      "Define",
+      "Close"
+    ],
+    "rules": [
+      "HS-03"
+    ],
+    "probes": [
+      "space_names.lua"
+    ],
+    "domain": "重复定义、延迟定义和关闭后的读写",
+    "law": "拒绝重复定义，关闭只保留已登记的提供任务和已有引用",
+    "shrink": "group"
+  },
+  "SPACE-05": {
+    "title": "限定路径与共享成员",
+    "operations": [
+      "Reserve",
+      "Define",
+      "Import"
+    ],
+    "rules": [
+      "HS-02",
+      "HS-03",
+      "HS-09"
+    ],
+    "probes": [
+      "space_names.lua"
+    ],
+    "domain": "缺失中间层、共享空间和 EasyMap",
+    "law": "读取不隐式定义中间空间，共享别名复用末级目标，非字符串键保留原协议",
+    "shrink": "group"
+  },
+  "SPACE-06": {
+    "title": "有界名字操作序列",
+    "operations": [
+      "Lookup",
+      "Reserve",
+      "Define",
+      "Close"
+    ],
+    "rules": [
+      "HS-02",
+      "HS-03"
+    ],
+    "probes": [
+      "space_names.lua"
+    ],
+    "domain": "有限帧、键、混合读写和关闭",
+    "law": "逐步对照独立名字表，检查引用稳定、失败后的状态及键和右侧的求值次数",
+    "shrink": "group"
+  },
+  "SPACE-07": {
+    "title": "成员先于结果发布与多读者",
+    "operations": [
+      "Demand",
+      "Publish"
+    ],
+    "rules": [
+      "HS-04"
+    ],
+    "probes": [
+      "space_eval.lua"
+    ],
+    "domain": "多读者和分阶段发布",
+    "law": "成员发布不等于最终结果，所有读者须在对应需求达到时得到一致结果",
+    "shrink": "group"
+  },
+  "SPACE-08": {
+    "title": "别名回路与递归字段",
+    "operations": [
+      "Demand",
+      "Define"
+    ],
+    "rules": [
+      "HS-05"
+    ],
+    "probes": [
+      "space_eval.lua"
+    ],
+    "domain": "别名环和递归记录",
+    "law": "纯别名环不可建立类型，结构字段递归按第 06 章验证",
+    "shrink": "group"
+  },
+  "SPACE-09": {
+    "title": "前向模板调用与有序实参",
+    "operations": [
+      "Call",
+      "Demand"
+    ],
+    "rules": [
+      "HS-06"
+    ],
+    "probes": [
+      "space_eval.lua"
+    ],
+    "domain": "前向、直接与实参重排",
+    "law": "相同模板和有序实参复用结果，调换位置不得误命中",
+    "shrink": "group"
+  },
+  "SPACE-10": {
+    "title": "右侧效果和重复请求",
+    "operations": [
+      "Effect",
+      "Call"
+    ],
+    "rules": [
+      "HS-01",
+      "HS-07"
+    ],
+    "probes": [
+      "space_eval.lua"
+    ],
+    "domain": "普通右侧与多次模板请求",
+    "law": "即使从未取用也要执行普通右侧一次。同实例的重复需求不得重跑回调",
+    "shrink": "group"
+  },
+  "SPACE-11": {
+    "title": "挂起失败与独立求值恢复",
+    "operations": [
+      "Demand",
+      "Publish"
+    ],
+    "rules": [
+      "HS-08"
+    ],
+    "probes": [
+      "space_eval.lua"
+    ],
+    "domain": "成功、失败和独立请求",
+    "law": "等待者均应结束并观察对应终态，失败不能发布成功或污染无关任务",
+    "shrink": "group"
+  },
+  "SPACE-12": {
+    "title": "多入口导入与共享空间",
+    "operations": [
+      "Import",
+      "Lookup"
+    ],
+    "rules": [
+      "HS-09"
+    ],
+    "probes": [
+      "space_eval.lua"
+    ],
+    "domain": "require 重命名、路径和类型导入",
+    "law": "同一模块只加载一次，多个入口观察共享的成员引用",
+    "shrink": "group"
+  },
+  "SPACE-13": {
+    "title": "有界需求和求值历史",
+    "operations": [
+      "Call",
+      "Effect",
+      "Demand",
+      "Import"
+    ],
+    "rules": [
+      "HS-04",
+      "HS-05",
+      "HS-06",
+      "HS-07",
+      "HS-08",
+      "HS-09"
+    ],
+    "probes": [
+      "space_eval.lua"
+    ],
+    "domain": "有限层次、宽度和顺序变体",
+    "law": "成功发布、循环、模板和模块分别对照预期。挂起后失败另用固定组 11 检查",
+    "shrink": "group"
+  },
+  "SPACE-14": {
+    "title": "遮蔽、捕获和导出编辑",
+    "operations": [
+      "Invalidate",
+      "Lookup",
+      "Import"
+    ],
+    "rules": [
+      "HS-08",
+      "HS-09",
+      "HS-10"
+    ],
+    "probes": [
+      "space_edits.py"
+    ],
+    "domain": "三条固定编辑历史，测试侧模型",
+    "law": "干净重算与按依赖缓存的模拟结果逐版一致。旧请求不可覆盖新版本",
+    "shrink": "group"
+  },
+  "SPACE-15": {
+    "title": "有界版本序列",
+    "operations": [
+      "Invalidate",
+      "Lookup"
+    ],
+    "rules": [
+      "HS-10"
+    ],
+    "probes": [
+      "space_edits.py"
+    ],
+    "domain": "作用域和名字的有界增删改，测试侧模型",
+    "law": "比较每一版及迟到发布后的目标身份和类型，包括未命中与同值替换",
+    "shrink": "group"
+  },
+  "SPACE-16": {
+    "title": "成员发布、结果校验与提交后通知",
+    "operations": ["Demand", "Publish", "Call"],
+    "rules": ["HS-04", "HS-06", "HS-08"],
+    "probes": ["space_publication.lua"],
+    "domain": "源组件和转发实例各经历归并、候选校验和通知的成功与失败",
+    "law": "校验完成前不应发布，归并或校验失败应传递根因，独立通知失败不影响已提交结果",
+    "shrink": "group"
+  },
+  "SPACE-17": {
+    "title": "真实悬停的程序点与后缀编辑",
+    "operations": ["Lookup", "Invalidate"],
+    "rules": ["HS-01", "HS-10"],
+    "probes": ["space_points.py"],
+    "domain": "真实 stdio 会话中的前缀、追加后赋值、前后两次悬停和撤销",
+    "law": "只追加不改变前面控制流的顺序赋值，先前观察点及其重复查询应与原前缀一致",
+    "shrink": "group"
   }
 }

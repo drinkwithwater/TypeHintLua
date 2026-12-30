@@ -10,6 +10,7 @@ from . import contexts, finite, graphs, sources, structures, tuples
 from . import graph_combined, graph_generated, graph_permissions, graph_recovery, graph_signatures
 from . import inst_calls, inst_recursive, inst_relations, inst_state, inst_templates, inst_tuples
 from . import inst_cycles, inst_recovery, inst_reuse, inst_universal
+from . import space_names, space_eval, space_edits, space_publication, space_points
 from .host import HERE, binary
 from .replay import canonical, comparisons, load_record, observe, save, shrink, validate_failures
 
@@ -23,8 +24,14 @@ ADAPTERS = {"FIN": finite, "STR": structures, "CTX": contexts, "SRC": sources,
             "INST-08": inst_state, "INST-09": inst_state, "INST-10": inst_templates,
             "INST-11": inst_reuse, "INST-12": inst_reuse, "INST-13": inst_universal,
             "INST-14": inst_universal, "INST-15": inst_cycles, "INST-16": inst_recovery,
-            "INST-17": inst_cycles}
-GENERATED = {"FIN-03", "STR-03", "TUP-06", "GRAPH-07", "GRAPH-12", "INST-10", "INST-17"}
+            "INST-17": inst_cycles, "SPACE-16": space_publication, "SPACE-17": space_points}
+ADAPTERS.update({f"SPACE-{n:02}": module for module, numbers in (
+    (space_names, range(1, 7)), (space_eval, range(7, 14)), (space_edits, range(14, 16))
+) for n in numbers})
+GENERATED = {"FIN-03", "STR-03", "TUP-06", "GRAPH-07", "GRAPH-12", "INST-10", "INST-17",
+             "SPACE-06", "SPACE-13", "SPACE-15"}
+SPACE_OPERATIONS = {"Lookup", "Reserve", "Define", "Close", "Demand", "Publish",
+                    "Call", "Effect", "Import", "Invalidate"}
 OPERATIONS = {"Identity", "Equivalent", "Subtype", "Assignable", "Union",
               "Intersection", "Overlap", "Narrow", "TupleEquivalent", "TupleSubtype",
               "TupleUnion", "TupleIntersection", "TupleOverlap", "Instantiate"}
@@ -46,11 +53,13 @@ def registry():
     gaps = read_json(HERE / "gaps.json")
     modules = dict.fromkeys(module for key, module in ADAPTERS.items() if key not in GENERATED)
     fixed = {k: v for module in modules for k, v in module.fixed().items()}
+    fixed[space_names.GENERATED] = space_names.reviewed()
     if set(catalog) != set(fixed) | GENERATED or not set(gaps) <= set(fixed):
         raise ValueError("property registry does not match fixed and generated inputs")
     for code, item in catalog.items():
+        operations = SPACE_OPERATIONS if code.startswith("SPACE-") else OPERATIONS
         if (set(item) != {"title", "operations", "rules", "probes", "domain", "law", "shrink"}
-                or not all(item.values()) or not set(item["operations"]) <= OPERATIONS
+                or not all(item.values()) or not set(item["operations"]) <= operations
                 or item["shrink"] not in ("single", "group")):
             raise ValueError(f"{code}: invalid property registration")
     for code, gap in gaps.items():
@@ -218,7 +227,7 @@ def check_batch(code, instance, generation, reduced):
                 check_size(child, depth + 1)
 
     for s in samples:
-        if code in ("GRAPH-07", "GRAPH-12", "INST-10", "INST-17"):
+        if code.startswith("SPACE-") or code in ("GRAPH-07", "GRAPH-12", "INST-10", "INST-17"):
             adapter_for(code).check_bounds(s, generation["depth"], generation["width"])
             continue
         if code == "TUP-06":
@@ -241,7 +250,7 @@ def examples(args):
         if replay:
             instance = replay["instance"]
             generation = replay.get("generation")
-        elif code in GENERATED:
+        elif code in GENERATED and (args.generated_only or code not in fixed):
             generation = dict(version=VERSION, seed=args.seed, count=args.generate,
                               depth=args.depth, width=args.width)
             instance = adapter.generate(random.Random(args.seed), args.generate, args.depth, args.width)
@@ -250,5 +259,6 @@ def examples(args):
         adapter.validate(code, instance)
         if generation:
             check_batch(code, instance, generation, bool(replay and "parent" in replay))
-        yield PropertyCase(code, entry, instance, generation, gaps.get(code), args.spec_strict,
+        known = None if generation else gaps.get(code)
+        yield PropertyCase(code, entry, instance, generation, known, args.spec_strict,
                            args.shrink_budget if args.shrink else 0, replay)
