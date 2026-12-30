@@ -7,7 +7,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from bootstrap.scripts.common import CONFIG, ROOT, read
+from bootstrap.scripts.common import CONFIG, ROOT, decode, git, read
 from bootstrap.scripts.diagnostics import classify, delta, ordered, parse_check, variants
 from bootstrap.scripts.inventory import audit, compile_modules, coverage, coverage_policy, inventory
 
@@ -37,16 +37,11 @@ class SelfCheckTests(unittest.TestCase):
         for changed in (group[:4]+group[5:], group[:5]+group[6:], group+[group[4]], self.rows[1:]):
             self.assertFalse(classify(ordered(changed), self.base)["accepted"])
 
-    def test_archived_diagnostics_do_not_leak_into_current_sources(self):
-        current = variants(self.data, self.lock["revision"], "S1")
-        for label, rows in self.base.items():
-            with self.subTest(label=label):
-                updated = current["future-" + label]
-                self.assertTrue(classify(updated, current)["accepted"])
-                self.assertFalse(classify(rows, current)["accepted"])
-                self.assertFalse(classify(updated, self.base)["accepted"])
-                self.assertEqual([d["before"]["file"] for d in delta(rows, updated)],
-                                 ["thlua/server/LangServer.thlua"])
+    def test_promoted_diagnostics_match_both_source_snapshots(self):
+        self.assertEqual(variants(self.data, self.lock["revision"], "S1"), self.base)
+        self.assertEqual({k: len(rows) for k, rows in self.base.items()}, {"core": 6, "with-esc-pair": 8})
+        self.assertEqual([change["after"]["line"] for change in delta(self.rows, self.base["with-esc-pair"])],
+                         [62, 63])
 
     def test_message_position_and_severity(self):
         for edit, kind in ((dict(line=57, column=4), "DIFF-03"), (dict(severity=3), "DIFF-04"),
@@ -88,24 +83,12 @@ class SelfCheckTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 variants(dict(self.data, **{key: value}), self.lock["revision"], "S0")
 
-    def test_coverage_depends_on_both_matrix_inputs(self):
+    def test_promoted_coverage_matches_both_compilers_and_sources(self):
         for source in ("S0", "S1"):
             for compiler in ("stable", "dev"):
                 with self.subTest(source=source, compiler=compiler):
-                    policy = coverage_policy(self.lock, source, compiler)
-                    for key in ("sources", "files"):
-                        self.assertEqual("thlua/utils/LuaPromise.thlua" in policy[key], source == "S0")
-                        self.assertEqual("thlua/utils/Future.thlua" in policy[key], source == "S1")
-                        self.assertEqual("thlua/schedule/ScheduleTask.thlua" in policy[key], source == "S0")
-                        self.assertEqual("thlua/schedule/TypeTask.thlua" in policy[key], source == "S1")
-                        self.assertEqual("thlua/schedule/ManagedCoroutine.thlua" in policy[key], source == "S1")
-                        self.assertNotIn("thlua/schedule/Task.thlua", policy[key])
-                    self.assertEqual("thlua.utils.LuaPromise" in policy["modules"], compiler == "stable")
-                    self.assertEqual("thlua.utils.Future" in policy["modules"], compiler == "dev")
-                    self.assertEqual("thlua.schedule.ScheduleTask" in policy["modules"], compiler == "stable")
-                    self.assertEqual("thlua.schedule.TypeTask" in policy["modules"], compiler == "dev")
-                    self.assertEqual("thlua.schedule.ManagedCoroutine" in policy["modules"], compiler == "dev")
-                    self.assertNotIn("thlua.schedule.Task", policy["modules"])
+                    self.assertEqual(coverage_policy(self.lock, source, compiler), self.policy)
+        self.assertFalse(read(CONFIG / "baselines/compatibility.json")["devOnly"])
 
     def test_invalid_coverage_changes_are_rejected(self):
         for key, names in (("add", ["x", "x"]), ("add", ["thlua/boot.lua"]), ("remove", ["unknown"])):
@@ -152,3 +135,46 @@ class SelfCheckTests(unittest.TestCase):
             with patch("bootstrap.scripts.inventory.invoke", return_value=process(fail, 0)):
                 report = compile_modules("compiler", ROOT, rows, Path(work) / "rejected")
                 self.assertEqual(report["failures"], ["main.thlua"])
+
+
+class FutureMigrationTests(unittest.TestCase):
+    """Replay the reviewed 001 to Future transition independently of the active lock."""
+
+    @classmethod
+    def setUpClass(cls):
+        candidate = "b02ec7726e835ac33344f4165ca8b8abe9e6c5e6"
+        cls.lock = decode(git("show", f"{candidate}:bootstrap/toolchain.json"))
+        cls.data = decode(git("show", f"{candidate}:bootstrap/baselines/self-check.json"))
+        cls.policy = decode(git("show", f"{candidate}:bootstrap/baselines/compatibility.json"))
+
+    def test_archived_diagnostics_do_not_leak_into_current_sources(self):
+        base = variants(self.data, self.lock["revision"], "S0")
+        current = variants(self.data, self.lock["revision"], "S1")
+        for label, rows in base.items():
+            with self.subTest(label=label):
+                updated = current["future-" + label]
+                self.assertTrue(classify(updated, current)["accepted"])
+                self.assertFalse(classify(rows, current)["accepted"])
+                self.assertFalse(classify(updated, base)["accepted"])
+                self.assertEqual([d["before"]["file"] for d in delta(rows, updated)],
+                                 ["thlua/server/LangServer.thlua"])
+
+    def test_coverage_depends_on_both_matrix_inputs(self):
+        with patch("bootstrap.scripts.inventory.read", return_value=self.policy):
+            for source in ("S0", "S1"):
+                for compiler in ("stable", "dev"):
+                    with self.subTest(source=source, compiler=compiler):
+                        policy = coverage_policy(self.lock, source, compiler)
+                        for key in ("sources", "files"):
+                            self.assertEqual("thlua/utils/LuaPromise.thlua" in policy[key], source == "S0")
+                            self.assertEqual("thlua/utils/Future.thlua" in policy[key], source == "S1")
+                            self.assertEqual("thlua/schedule/ScheduleTask.thlua" in policy[key], source == "S0")
+                            self.assertEqual("thlua/schedule/TypeTask.thlua" in policy[key], source == "S1")
+                            self.assertEqual("thlua/schedule/ManagedCoroutine.thlua" in policy[key], source == "S1")
+                            self.assertNotIn("thlua/schedule/Task.thlua", policy[key])
+                        self.assertEqual("thlua.utils.LuaPromise" in policy["modules"], compiler == "stable")
+                        self.assertEqual("thlua.utils.Future" in policy["modules"], compiler == "dev")
+                        self.assertEqual("thlua.schedule.ScheduleTask" in policy["modules"], compiler == "stable")
+                        self.assertEqual("thlua.schedule.TypeTask" in policy["modules"], compiler == "dev")
+                        self.assertEqual("thlua.schedule.ManagedCoroutine" in policy["modules"], compiler == "dev")
+                        self.assertNotIn("thlua.schedule.Task", policy["modules"])

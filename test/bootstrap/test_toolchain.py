@@ -27,9 +27,9 @@ class ToolchainTests(unittest.TestCase):
         with patch.object(tc, "EXE", "thlua.exe"):
             tc.validate(lock, "x86_64-pc-windows-msvc")
 
-    def test_initial_archive_identity_and_sources(self):
-        record = read(CONFIG / "manifests/b28ac156-windows-x64.json")
+    def test_active_archive_identity_and_sources(self):
         lock = read(CONFIG / "toolchain.json")
+        record = read(CONFIG / "manifests" / f"{lock['revision'][:8]}-windows-x64.json")
         self.assertEqual(record["revision"], lock["revision"])
         self.assertEqual(record["sourceSha256"], lock["sourceSha256"])
         self.assertEqual(record["sha256"], lock["artifacts"][record["target"]]["sha256"])

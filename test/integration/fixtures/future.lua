@@ -1,8 +1,3 @@
-if not package.preload["thlua.utils.Future"] then
-	print("unsupported")
-	return
-end
-
 local uv = require "luv"
 local Future = require "thlua.utils.Future"
 local ManagedCoroutine = require "thlua.schedule.ManagedCoroutine"

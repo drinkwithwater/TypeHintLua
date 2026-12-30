@@ -24,13 +24,15 @@
 
 对比 D1/D3、D2/D4 时同一输入由两份编译器处理。生成结果不同需要审查，但差异本身不能证明改变了运行语义。D1/D2、D3/D4 观察输入改变的影响，换行符也保留为字节差异。两个输入可能只有行尾差别，不能将一次全部通过推广到所有未来版本。`compare` 不编译上一阶段的输出形成新宿主。
 
-`verify-all` 在此基础上先冻结同一份当前测试套件，再复制到两个独立目录，并行运行两份二进制。各目录保留完整报告、复现文件和日志。读取每次的 `--list`，要求无筛选、ID 及顺序无缺失、退出状态与报告一致。冻结的测试目录也包含工具链锁，集成测试由此按二进制 SHA-256 识别 Stage 0，逐项核实旧接口的实际行为。
+`verify-all` 在此基础上先读取本轮的差异登记，冻结同一份当前测试套件，再复制到两个独立目录，并行运行两份二进制。两边结束后仍按启动套件时的登记比较，避免中途切换基线影响裁定。各目录保留完整报告、复现文件和日志。读取每次的 `--list`，要求无筛选、ID 及顺序无缺失、退出状态与报告一致。当前 Stage 0（003）和 Dev 都提供 Future。两边的 CLI、LSP 和受管任务使用同一组集成断言。
 
 ## 已审查的版本差异
 
-从 Future 版 Dev 起，CLI、LSP、受管任务和类型依赖失败的若干断言有了新结果。两边都运行当前断言，Stage 0 的部分观察因此在单独的回归报告中标为 `REGRESSION`。以 `verify-all` 的双版本报告核实这些差异，开发版仍须通过整套回归。
+003 的 [compatibility.json](../../bootstrap/baselines/compatibility.json) 中 `devOnly` 为空。当前双版本比较要求两边的完整回归均符合各自的正式预期，逐项复核 `unchanged-pass` 与 `unchanged-gap`。同代工具链仍需分别运行全部检查。
 
-在 [compatibility.json](../../bootstrap/baselines/compatibility.json) 的 `devOnly` 中按完整测试 ID 记录最低版本、原因和一对实际观察的 SHA-256。先逐项审查两份 `regression.json`，再核对 `suite-diff.json` 的 `comparison` 和 `sha256`。[比较器](../../bootstrap/scripts/suite.py)按 Stage 0、Dev 的顺序提取 ID、状态、目标、实际值、性质编号、生成参数、计划和执行数量、受阻项及失败断言。摘要不含运行时间、临时路径或测试框架堆栈。
+晋升前的对照在独立导出的 `b02ec772` 中使用 001 旧锁与 003 候选二进制。两代检查器在 CLI、LSP、Future、语言诊断和类型依赖失败等方面有 12 项已审核差异。可用 `git show b02ec772:bootstrap/baselines/compatibility.json` 查阅当时的 `devOnly`。复验这些差异须使用该提交的测试驱动与断言，见[晋升审查](audits/003.md)。这些登记只适用于当时的版本对。
+
+后续若需登记开发版特有行为，按完整测试 ID 在 `devOnly` 中写明原因和一对实际观察的 SHA-256。先逐项审查两份 `regression.json`，再核对 `suite-diff.json` 的 `comparison` 和 `sha256`。[比较器](../../bootstrap/scripts/suite.py)按 Stage 0、Dev 的顺序提取 ID、状态、目标、实际值、性质编号、生成参数、计划和执行数量、受阻项及失败断言。摘要不含运行时间、临时路径或测试框架堆栈。
 
 只有 `resolved`、`changed-gap` 且摘要一致的观察对才能命中登记。任一侧变化、登记过期、测试目标改变、探针失败、跳过或开发版回归仍需复核。若整个旧版驱动已不能启动，应独立移植适配器并恢复证据。
 

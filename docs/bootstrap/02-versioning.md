@@ -24,7 +24,7 @@
 
 | 用途 | 命名示例 | 创建时机 |
 | --- | --- | --- |
-| 内部自举基准 | `bootstrap/001`、`bootstrap/002` | 首次冻结或新工具链通过晋升审查后 |
+| 内部自举基准 | `bootstrap/001`、`bootstrap/003` | 首次冻结或新工具链通过晋升审查后 |
 | 公开预发布 | `vX.Y.Z-alpha.1`、`vX.Y.Z-beta.1`、`vX.Y.Z-rc.1` | 对应候选产物确定并获准发布后 |
 | 公开稳定版 | `vX.Y.Z` | 正式验收及发布审批通过后 |
 
@@ -47,11 +47,17 @@
 
 ### 回退记录
 
-`develop` 回到 `25ec3fb6` 后，编译器构建输入在 Git 中与 `bootstrap/001` 一致。为配合这份源码，Stage 0 回退到 001，沿用该版的工具链锁、构建清单和两份测试基线。已从本机归档复验原件，刷新 150 项输入清单，并从当前工作区重建 Dev。
+当时 `develop` 回到 `25ec3fb6` 后，编译器构建输入在 Git 中与 `bootstrap/001` 一致。为配合这份源码，Stage 0 回退到 001，沿用该版的工具链锁、构建清单和两份测试基线。回退时从本机归档复验原件，刷新 150 项输入清单，并从当时的工作区重建 Dev。
 
-`python bootstrap.py compare` 四组检查均通过。对同一份输入，001 和 Dev 生成的 142 份 Lua 逐字节一致。自检命中已登记的 7 条或 9 条诊断组合，覆盖集合无变化。
+当时的 `python bootstrap.py compare` 四组检查均通过。对同一份输入，001 和 Dev 生成的 142 份 Lua 逐字节一致。自检命中已登记的 7 条或 9 条诊断组合，覆盖集合无变化。
 
-保留两版附注标签和归档。`bootstrap/002` 指向含 Lazy 实现的 `2042da41`，首次晋升记录可用 `git show cbc48e44:docs/bootstrap/audits/002.md` 查阅。编号 002 已使用，后续晋升不得复用。
+回退时曾保留两版附注标签和归档。已停用的 `bootstrap/002` 对应含 Lazy 实现的 `2042da41`。首次晋升记录仍可用 `git show cbc48e44:docs/bootstrap/audits/002.md` 查阅。
+
+### 当前基准
+
+本次从 001 切换至 `bootstrap/003`，源码提交为 `b02ec7726e835ac33344f4165ca8b8abe9e6c5e6`。原件是按 Git 原始字节构建的 Windows x64 MSVC release。附注标签对象 ID、构建摘要、晋升前的 001 对照和切换后的复验以 [003 晋升记录](audits/003.md)为准。001 仍可供回退核验。
+
+**本次清理是用户单独授权的一次性例外。** 删除范围仅限本地 `bootstrap/002` 标签、002 的工作副本、专属归档和备份。保留 001 的标签、原件和备份，以及 001、002 的历史记录和已分配编号。远端不变。002 不得重新分配。其他标签和归档的管理规则不变。
 
 ## 稳定工具链晋升与回退
 
@@ -66,13 +72,13 @@
 
 当前 `schemaVersion = 1` 的锁按完整提交和平台摘要选择 Stage 0。标签绑定由晋升记录保存，日常安装无需本地持有标签。创建标签本身不会切换工具链。现有 `verify` 检查归档和工作副本，Git 标签由审查人另行核验。
 
-在持有首个标签且锁仍指向该基准的工作区，可用以下命令复核。前两项应分别得到 `tag` 和表中的标签对象 ID，附注头应包含 `type commit`。解引用后的提交须与锁中的 `revision` 一致，附注中的产物摘要须与锁中对应平台一致。
+在持有 003 附注标签且锁指向该基准的工作区，可用以下命令复核。前两项应分别得到 `tag` 和[晋升记录](audits/003.md)中的标签对象 ID，附注头应包含 `type commit`。解引用后的提交须与锁中的 `revision` 一致，附注中的产物摘要须与锁中对应平台一致。
 
 ```sh
-git cat-file -t refs/tags/bootstrap/001
-git rev-parse refs/tags/bootstrap/001
-git cat-file -p refs/tags/bootstrap/001
-git rev-parse 'refs/tags/bootstrap/001^{commit}'
+git cat-file -t refs/tags/bootstrap/003
+git rev-parse refs/tags/bootstrap/003
+git cat-file -p refs/tags/bootstrap/003
+git rev-parse 'refs/tags/bootstrap/003^{commit}'
 python bootstrap.py verify
 ```
 

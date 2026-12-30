@@ -1,7 +1,7 @@
 """Real stdio sessions and a deterministic interleaving of versioned edits."""
 import json
 
-from .process import EXTENSION_GLOBALS, IsolatedProcess, is_stage0
+from .process import EXTENSION_GLOBALS, IsolatedProcess
 from .stdio import Session
 
 
@@ -135,9 +135,7 @@ class LspTests(IsolatedProcess):
         self.assertEqual(result.stderr, "")
         actual = json.loads(result.stdout)
         expected = dict(versions=[1, 2, 3, 4, 4, 5, 6, 6], finishes=[1, 4, 6], closed=True)
-        # Stage 0 finishes the fifth check inline and cancels via a queued close.
-        previous = dict(versions=[1, 2, 3, 4, 4, 5, 5, 6, 6], finishes=[1, 4, 5, 6], closed=False)
-        self.assertEqual(actual, previous if is_stage0(self.exe) else expected)
+        self.assertEqual(actual, expected)
         self.observation = dict(status="PASS", expected=expected, actual=actual)
 
     def test_shutdown_during_recheck(self):
@@ -148,20 +146,15 @@ class LspTests(IsolatedProcess):
         # An unsignalled Future holds the checker at a controlled suspension
         # point. Each cleanup must run before the shutdown reply, not on exit.
         source = r'''(@do
-            if lua.package.preload["thlua.utils.Future"] then
-                local pending = lua.require("thlua.utils.Future").new()
-                lua.print("WAITING-VERSION")
-                local ok, reason = lua.pcall(pending.wait, pending)
-                local file = lua.assert(lua.io.open("cleanup.txt", "a"))
-                file:write("VERSION ", lua.tostring(reason), "\n")
-                file:close()
-                if not ok then lua.error(reason) end
-            else
-                lua.print("LEGACY-VERSION")
-            end
+            local pending = lua.require("thlua.utils.Future").new()
+            lua.print("WAITING-VERSION")
+            local ok, reason = lua.pcall(pending.wait, pending)
+            local file = lua.assert(lua.io.open("cleanup.txt", "a"))
+            file:write("VERSION ", lua.tostring(reason), "\n")
+            file:close()
+            if not ok then lua.error(reason) end
         end)
         '''
-        old = is_stage0(self.exe)
         for version in (1, 2):
             text = source.replace("VERSION", str(version))
             doc = dict(uri=uri, version=version)
@@ -173,20 +166,19 @@ class LspTests(IsolatedProcess):
                 session.send("textDocument/didChange", {
                     "textDocument": doc, "contentChanges": [{"text": text}],
                 })
-            marker = ("LEGACY-" if old else "WAITING-") + str(version)
+            marker = f"WAITING-{version}"
             session.wait(lambda packet: logged(packet, marker), marker)
         self.assertEqual(session.request("stop", "shutdown"),
                          {"jsonrpc": "2.0", "id": "stop", "result": None})
         expected = ["1 interrupt by cancelSchedule()", "2 interrupt by cancelSchedule()"]
         actual = cleanup.read_text(encoding="utf-8").splitlines()
-        self.assertEqual(actual, [] if old else expected)
+        self.assertEqual(actual, expected)
         self.observation = dict(status="PASS", expected=expected, actual=actual)
-        if not old:
-            self.assertFalse(any(logged(packet, f"rerun finish {v}")
-                                 for packet in session.events for v in (1, 2)))
-            published = [p["params"] for p in session.events
-                         if p.get("method") == "textDocument/publishDiagnostics"]
-            self.assertEqual(published, [dict(uri=uri, version=2, diagnostics=[])])
+        self.assertFalse(any(logged(packet, f"rerun finish {v}")
+                             for packet in session.events for v in (1, 2)))
+        published = [p["params"] for p in session.events
+                     if p.get("method") == "textDocument/publishDiagnostics"]
+        self.assertEqual(published, [dict(uri=uri, version=2, diagnostics=[])])
         session.send("exit")
         self.assertEqual(session.process.wait(timeout=5), 0)
 

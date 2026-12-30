@@ -74,6 +74,7 @@ class CompareTests(unittest.TestCase):
             (path / "input").write_text("initial")
 
         def run(folder, binary):
+            read_policy.assert_called_once()
             self.assertEqual((folder / "input").read_text(), "initial")
             self.assertFalse((folder / "report").exists())
             (folder / "input").write_text("changed by first runner")
@@ -84,9 +85,10 @@ class CompareTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work, \
                 patch("bootstrap.scripts.suite.suite_input", side_effect=isolate) as snapshot, \
                 patch("bootstrap.scripts.suite.run_suite", side_effect=run), \
-                patch("bootstrap.scripts.suite.read", return_value={"devOnly": {}}):
+                patch("bootstrap.scripts.suite.read", return_value={"devOnly": {}}) as read_policy:
             root = Path(work)
             self.assertTrue(dual_suite(root, "stage0", "dev")["accepted"])
+            read_policy.assert_called_once()
             snapshot.assert_called_once()
             self.assertEqual((root / "suite-stable/report").read_text(), "stage0")
             self.assertEqual((root / "suite-dev/report").read_text(), "dev")

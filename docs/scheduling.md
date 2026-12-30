@@ -64,4 +64,4 @@ python test.py --no-build --properties --spec-strict --filter SPACE-11
 python test.py --no-build --properties --spec-strict --filter SPACE-18
 ```
 
-现行实现仅支持 Rust 宿主。测试与[自举观测](bootstrap/README.md)保留对冻结版检查器旧接口的适配，生产代码无需加载旧模块。
+现行实现仅支持 Rust 宿主。Stage 0（`bootstrap/003`）和 Dev 均通过 `startCheck` 取得 Future，使用相同的集成断言。[内部探针](../test/internal/support.lua)和[自举观测](../bootstrap/scripts/observe.lua)仍保留 `promiseMain` 入口供历史版本复验。两代行为的差异见[兼容性记录](bootstrap/04-compatibility.md#已审查的版本差异)。

@@ -12,9 +12,6 @@ def suite_input(dest):
     dest.mkdir(parents=True)
     for name in ("test", "goal", "docs/type-spec", "3rd/vscode-lsp/server/global"):
         shutil.copytree(ROOT / name, dest / name, ignore=shutil.ignore_patterns("__pycache__"))
-    # Version-specific probes identify the pinned compiler by its exact digest.
-    (dest / "bootstrap").mkdir()
-    shutil.copyfile(CONFIG / "toolchain.json", dest / "bootstrap/toolchain.json")
     shutil.copyfile(ROOT / "test.py", dest / "test.py")
 
 
@@ -114,7 +111,8 @@ def compare_suites(old, new, policy):
 
 
 def dual_suite(report, stable, dev):
-    # Freeze the harness, fixtures and public targets before either run starts.
+    # A promotion can change devOnly while the two suites are running.
+    policy = read(CONFIG / "baselines/compatibility.json")
     template = report / "suite-input"
     suite_input(template)
     folders = [report / "suite-stable", report / "suite-dev"]
@@ -124,6 +122,6 @@ def dual_suite(report, stable, dev):
     print(f"Running stable and dev regression suites in {report}", flush=True)
     with ThreadPoolExecutor(max_workers=2) as pool:
         rows = list(pool.map(run_suite, folders, (stable, dev)))
-    result = compare_suites(*rows, read(CONFIG / "baselines/compatibility.json"))
+    result = compare_suites(*rows, policy)
     write(report / "suite-diff.json", result)
     return result

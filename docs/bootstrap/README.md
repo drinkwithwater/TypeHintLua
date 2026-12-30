@@ -1,12 +1,12 @@
 # TypeHintLua 自举演进与内部稳定工具链
 
-当前 Stage 0 已从 `bootstrap/002` [回退](02-versioning.md#回退记录)到 [`bootstrap/001`](02-versioning.md#首个基准)，对应源码提交 `b28ac156`。这是 Windows x64 MSVC 内部开发基准，版本 `0.0.1`，尚未公开发布。首次审查见[初始审计](audits/initial.md)，实测结论见[专项验收](audits/b1-b4.md)。
+当前内部 Stage 0 为 `bootstrap/003`，对应源码提交 `b02ec7726e835ac33344f4165ca8b8abe9e6c5e6`。Windows x64 MSVC 的 release 原件由 Git 导出的原始字节构建。编译器版本仍为 `0.0.1`，引导协议仍为 1，尚未公开发布。标签身份、原件摘要和复验记录见 [003 晋升审查](audits/003.md)。
 
-**当前安排**　继续用 B1–B4 支持日常开发，优先推进类型规范、性质测试和实现重构。下次替换 Stage 0 时按 B6a 复验，有对外发行计划时再安排 B6b。详见[后续工作与优先级](decisions.md#后续工作与优先级)。
+稳定版与本次 Dev 都使用 Future。两份源码的[自身诊断](05-self-check.md)均按完整的 6 条或 8 条组合核对。001 与 Future 候选间的 12 项差异作为[历史证据](04-compatibility.md#已审查的版本差异)保留。003 的双版本比较没有预先放行的版本差异。首次审查见[初始审计](audits/initial.md)和[B1–B4 验收](audits/b1-b4.md)，历次切换及 002 的单次清理授权见[版本记录](02-versioning.md#回退记录)。
 
 ## 日常使用
 
-从仓库根目录运行。需要 Python 3.10 及以上版本、Git、现有 Rust 与 C 工具链。使用稳定版做日常检查不要求重新构建 Dev。已有本地归档时可直接运行下列命令。
+从仓库根目录运行。需要 Python 3.10 及以上版本、Git、现有 Rust 与 C 工具链。使用稳定版做日常检查不要求重新构建 Dev。已有 **003** 本地归档时可直接运行下列命令。首次切换见[安装与复验](03-toolchain.md#从-001-切换到-003)。
 
 ```sh
 python bootstrap.py info

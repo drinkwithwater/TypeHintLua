@@ -1,7 +1,7 @@
 """CLI, host bridge and compatibility behavior of a standalone distribution."""
 import json
 
-from .process import IsolatedProcess, is_stage0
+from .process import IsolatedProcess
 
 
 class CliTests(IsolatedProcess):
@@ -66,16 +66,7 @@ class CliTests(IsolatedProcess):
         lines = result.stdout.splitlines()
         self.assertEqual(lines[0], "[ERROR]\tbad.thlua:1,7\ttype not match ")
         self.assertRegex(lines[1], r"^\d+(?:\.\d+)?(?:e[-+]?\d+)?$")
-        self.assertEqual(lines[-1], "playground ok")
-        # The pinned boot script reads the obsolete _hashToTypeSet after printing.
-        old = is_stage0(self.exe)
-        if old:
-            self.assertEqual(lines[2], "ERROR:\tforget error\tLuaError:embedded/thlua/boot.lua:30: "
-                             "bad argument #1 to 'for iterator' (table expected, got nil)")
-            self.assertEqual(lines[3], "stack traceback:")
-            self.assertTrue(all(line.startswith("\t") for line in lines[4:-1]))
-        else:
-            self.assertEqual(lines[2:-1], [])
+        self.assertEqual(lines[2:], ["playground ok"])
         self.observation = dict(status="PASS", expected={"bootError": None},
                                 actual={"bootError": lines[2] if len(lines) > 3 else None})
 

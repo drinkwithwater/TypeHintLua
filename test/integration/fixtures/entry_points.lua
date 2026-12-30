@@ -13,7 +13,7 @@ assert(not bad.syntaxErr and #bad.diaList == 1)
 local diagnostic = bad.diaList[1]
 assert(diagnostic.severity == 1 and diagnostic.msg == "type not match ")
 assert(diagnostic.node.path == "demo.thlua" and diagnostic.node.l == 1 and diagnostic.node.c == 7)
-if package.preload["thlua.utils.Future"] then
+do
 	-- A pending external operation cannot outlive a synchronous playground update.
 	local ok, err = pcall(check, [[(@do
 		local pending = lua.require("thlua.utils.Future").new()

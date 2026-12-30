@@ -25,15 +25,17 @@ python bootstrap.py check-self --compiler stable --strict
 
 [自身诊断登记表](../../bootstrap/baselines/self-check.json)将每条记录绑定到稳定提交。记录包含唯一 SELF 编号、分类、审查理由和诊断原文。`observations` 按被检查的源码版本列出确实出现过的**完整组合**。两条相同诊断若应出现两次，需要两项不同的 ID。严禁按消息子串、总数、目录或可选文件放行。
 
-S₀ 的 `core` 和 `with-esc-pair` 保留原有诊断。S₁ 移除了 LangServer 将 JSON 结果传给 Promise 的 `resolve` 调用，原先该调用的 SELF-0007 随之消失。S₁ 单独登记 `future-core` 和 `future-with-esc-pair`，要求其余诊断逐条匹配。两份源码中的 SELF-0005 和 SELF-0006 始终成对审查。
+003 与本次工作区快照分别在 S₀、S₁ 登记相同的两组完整诊断。`core` 为 6 条，含 SELF-0001 至 SELF-0004、SELF-0008 和 SELF-0009。`with-esc-pair` 为 8 条，额外包含成对的 SELF-0005 和 SELF-0006。应逐条核对组合中的所有字段和重复次数。两组均有诊断，`--strict` 仍要求零诊断。
+
+001 中的 SELF-0007 来自 LangServer 调用 Promise 的 `resolve`。该调用已随 Future 迁移移除。旧的 S₀ 与 S₁ 对照可用 `git show b02ec772:bootstrap/baselines/self-check.json` 查阅。
 
 [比较器](../../bootstrap/scripts/diagnostics.py)保留原始文件名、行、列、级别、消息及重复次数。只规范化路径分隔符、文件路径开头的 ./ 和消息中已识别的 .thlua 源位置，保留消息尾随空白。解析时要求所有字段齐全，拒绝重复 JSON 键。含一级诊断时 CLI 必须退出 1，其余完整结果应为 0。输出到 stderr 的异常内容单独复核。
 
 [覆盖基线](../../bootstrap/baselines/compatibility.json)的 sources 是应出现的源码路径，files 是分析时读到的文件名和虚拟 URI，modules 是独立检查进程已加载的 thlua 模块名。每组不允许重名。文件加入或删除要解释影响，不能用修改基线的方式掩盖提前结束。`.d.thlua` 与同名 Lua 实现分开追踪。
 
-两份基线的格式版本为 2，工具链锁仍为 1。覆盖表保留 C₀ 检查 S₀ 的完整清单，另在 `changes` 登记逐项增删。S₀ 使用 ScheduleTask 和 LuaPromise。S₁ 由 TypeTask 管理类型计算任务，TypeTask 与 Future 共用 ManagedCoroutine 和 Cancelled。
+两份基线的格式版本为 2，工具链锁仍为 1。003 的覆盖表登记 152 项 `sources`、149 项 `files` 和 138 项 `modules`。两边都使用 [TypeTask 与 Future](../scheduling.md)，共享 ManagedCoroutine 和 Cancelled。各组 `changes` 的 `add`、`remove` 均为空。
 
-检查 S₁ 时更新 sources 和 files，使用 C₁ 时更新 modules。例如 D2 必须分析磁盘上的 TypeTask、ManagedCoroutine、Cancelled 和 Future，同时在进程内加载旧版 ScheduleTask 和 LuaPromise。D3 正好相反。各组仍逐项核对，意外缺失或增加均需复核。
+后续变更以 C₀ 检查 S₀ 的完整清单为基础，在 `changes` 登记逐项增删。检查 S₁ 时应用 `sources`、`files` 的增删，使用 C₁ 时应用 `modules` 的增删。四格都按完整集合核对，意外缺失或增加均需复核。
 
 ## 差异分级
 
