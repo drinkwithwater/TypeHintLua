@@ -1,8 +1,8 @@
 # TypeHintLua 自举演进与内部稳定工具链
 
-目标是让正在修改的检查器始终有一份独立参照。当前完成 B1–B4。首个 Stage 0 是 Windows x64 MSVC 内部开发基准，版本 `0.0.1`，本地附注标签 [`bootstrap/001`](02-versioning.md#首个基准) 指向源码提交 `b28ac156`。该基准尚未公开发布。首次审查见[初始审计](audits/initial.md)，实测结论见[专项验收](audits/b1-b4.md)。
+当前 Stage 0 已从 `bootstrap/002` [回退](02-versioning.md#回退记录)到 [`bootstrap/001`](02-versioning.md#首个基准)，对应源码提交 `b28ac156`。这是 Windows x64 MSVC 内部开发基准，版本 `0.0.1`，尚未公开发布。首次审查见[初始审计](audits/initial.md)，实测结论见[专项验收](audits/b1-b4.md)。
 
-**当前安排**　继续用 B1–B4 支持日常开发，优先推进类型规范、性质测试和实现重构。B5–B7 暂缓实施。首次替换 Stage 0 前安排 B6a 内部晋升演练，有对外发行计划时再安排 B6b。详见[后续工作与优先级](decisions.md#后续工作与优先级)。
+**当前安排**　继续用 B1–B4 支持日常开发，优先推进类型规范、性质测试和实现重构。下次替换 Stage 0 时按 B6a 复验，有对外发行计划时再安排 B6b。详见[后续工作与优先级](decisions.md#后续工作与优先级)。
 
 ## 日常使用
 
